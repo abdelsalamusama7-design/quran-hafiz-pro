@@ -41,3 +41,29 @@ describe('official library API',()=>{
   expect(filterText(['Alpha','Beta'],'al',x=>[x])).toEqual(['Alpha']);
  });
 });
+
+import { verse, translationAudio, type Translation } from './islamicLibrary';
+describe('QuranEnc localized editions and translation audio',()=>{
+ it('uses the selected language and localization in the documented read-only endpoint',async()=>{
+  const f=vi.fn().mockResolvedValue({ok:true,json:async()=>({translations:[]})});
+  vi.stubGlobal('fetch',f);
+  await translations(undefined,'es','ar');
+  expect(f).toHaveBeenCalledWith('https://quranenc.com/api/v1/translations/list/es?localization=ar',expect.objectContaining({credentials:'omit'}));
+ });
+ it('selects an exact single verse and rejects mismatched coordinates',async()=>{
+  const original={sura:'2',aya:'255',arabic_text:'exact',translation:'exact',footnotes:'note'};
+  const f=vi.fn().mockResolvedValue({ok:true,json:async()=>({result:original})});
+  vi.stubGlobal('fetch',f);
+  expect(await verse('english_rwwad',2,255)).toEqual(original);
+  expect(f).toHaveBeenCalledWith('https://quranenc.com/api/v1/translation/aya/english_rwwad/2/255',expect.anything());
+  await expect(verse('english_rwwad',2,254)).rejects.toThrow('invalid_source_data');
+ });
+ it('only advertises source-declared exact audio directory and pads the verse coordinates',()=>{
+  const t={key:'english_rwwad',audio_path:'https://d.quranenc.com/data/audio/english_rwwad/'} as Translation;
+  expect(translationAudio(t,2,255)).toBe('https://d.quranenc.com/data/audio/english_rwwad/002255.mp3');
+  expect(translationAudio({...t,audio_path:undefined},1,1)).toBeUndefined();
+  expect(translationAudio({...t,audio_path:'https://evil.test/data/audio/english_rwwad/'},1,1)).toBeUndefined();
+  expect(translationAudio({...t,audio_path:'https://d.quranenc.com/data/audio/other/'},1,1)).toBeUndefined();
+  expect(translationAudio(t,0,1)).toBeUndefined();
+ });
+});

@@ -8,7 +8,7 @@ export const getSection = (str: string | null): Section =>
   sections.includes(str as Section) ? str as Section : 'quran';
 export type Language = { code: string; native: string };
 export type CatalogItem = { id: number; api_url?:string; title: string; type: string; description?: string; full_description?: string; translated_language?: string; update_date?: number; prepared_by?: {title?:string;kind?:string}[]; attachments?: {url:string;extension_type?:string;description?:string;size?:string}[] };
-export type Translation = {key:string; title:string; description:string; language_iso_code:string; direction:string; version:string; last_update?:number; pdf_url?:string; epub_url?:string};
+export type Translation = {key:string; title:string; description:string; language_iso_code:string; direction:string; version:string; last_update?:number; pdf_url?:string; epub_url?:string; database_url?:string; audio_path?:string};
 export type Verse = {sura:string; aya:string; arabic_text:string; translation:string; footnotes?:string};
 export type HadithCategory = {id:string; title:string; parent_id:string|null};
 export type HadithCard = {id:string; title:string};
@@ -38,8 +38,10 @@ export async function catalog(kind: CatalogSection, language: string, ui: string
   if (!Array.isArray(x.data) || !x.links) throw Error('invalid_source_data');
   return {items:x.data,pages:x.links.pages_number,total:x.links.total_items};
 }
-export async function translations(signal?:AbortSignal) {
-  const x = await json<{translations:Translation[]}>(QE+'/translations/list',signal);
+export async function translations(signal?:AbortSignal, language?:string, localization?:string) {
+  if (language && !/^[a-z]{2,3}(-[a-zA-Z]{2,8})?$/.test(language)) throw Error('invalid_selection');
+  const url=QE+'/translations/list'+(language?'/'+segment(language):'')+(localization?'?'+new URLSearchParams({localization}):'');
+  const x = await json<{translations:Translation[]}>(url,signal);
   if (!Array.isArray(x.translations)) throw Error('invalid_source_data');
   return x.translations;
 }
@@ -48,6 +50,19 @@ export async function verses(key:string,surah:number,signal?:AbortSignal) {
   const x = await json<{result:Verse[]}>(QE+`/translation/sura/${segment(key)}/${surah}`,signal);
   if (!Array.isArray(x.result) || !x.result.length || x.result.some(v=>Number(v.sura)!==surah)) throw Error('invalid_source_data');
   return x.result;
+}
+export async function verse(key:string,surah:number,aya:number,signal?:AbortSignal) {
+  if (!key || !Number.isInteger(surah) || surah<1 || surah>114 || !Number.isInteger(aya) || aya<1 || aya>286) throw Error('invalid_selection');
+  const x=await json<{result:Verse}>(QE+`/translation/aya/${segment(key)}/${surah}/${aya}`,signal);
+  if(!x.result || Number(x.result.sura)!==surah || Number(x.result.aya)!==aya) throw Error('invalid_source_data');
+  return x.result;
+}
+/** Only use audio when the selected official edition advertises the exact audio directory. */
+export function translationAudio(edition:Translation|undefined,surah:number,aya:number) {
+  if(!edition || !/^[a-z0-9_-]+$/i.test(edition.key) || !Number.isInteger(surah) || surah<1 || surah>114 || !Number.isInteger(aya) || aya<1 || aya>286) return undefined;
+  const expected=`https://d.quranenc.com/data/audio/${edition.key}/`;
+  if(allowedLink(edition.audio_path,'qe')!==expected) return undefined;
+  return expected+String(surah).padStart(3,'0')+String(aya).padStart(3,'0')+'.mp3';
 }
 export const hadithLanguages = (signal?:AbortSignal)=>json<Language[]>(HE+'/languages',signal);
 export const hadithCategories = (language:string,signal?:AbortSignal)=>json<HadithCategory[]>(HE+'/categories/list/?'+new URLSearchParams({language}),signal);
