@@ -8,9 +8,9 @@ export const useTheme = () => {
   const [theme, setThemeState] = useState<Theme>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY) as Theme;
-      if (stored) return stored;
+      if (stored === 'light' || stored === 'dark') return stored;
     } catch {}
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light';
   });
 
   useEffect(() => {
