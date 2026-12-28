@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => ({
         skipWaiting: true,
         clientsClaim: true,
         runtimeCaching: [
+          // Network only, even for media URLs that other generic rules could match.
+          { urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co'), handler: 'NetworkOnly' },
           // Google Fonts stylesheets
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -77,18 +79,7 @@ export default defineConfig(({ mode }) => ({
               cacheableResponse: { statuses: [0, 200] },
             },
           },
-          // Supabase reads (GET only)
-          {
-            urlPattern: ({ url, request }) =>
-              url.hostname.endsWith('supabase.co') && request.method === 'GET',
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-cache',
-              networkTimeoutSeconds: 5,
-              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
+          // Do not persist authenticated Supabase responses in shared runtime caches.
         ],
       },
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
