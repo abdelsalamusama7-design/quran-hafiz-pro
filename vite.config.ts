@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => ({
         runtimeCaching: [
           // Network only, even for media URLs that other generic rules could match.
           { urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co'), handler: 'NetworkOnly' },
+          // Always fetch official library resources fresh; explicit downloads use publisher links.
+          { urlPattern: /^https:\/\/(?:[a-z0-9-]+\.)*(?:islamhouse\.com|quranenc\.com|hadeethenc\.com)(?:\/|$)/i, handler: 'NetworkOnly' },
           // Google Fonts stylesheets
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -86,7 +88,7 @@ export default defineConfig(({ mode }) => ({
       manifest: {
         name: 'حافظ القرآن - تطبيق ذكي لحفظ القرآن الكريم',
         short_name: 'حافظ القرآن',
-        description: 'تطبيق ذكي لحفظ القرآن الكريم وتعلم التجويد بالذكاء الاصطناعي',
+        description: 'منصة لحفظ القرآن الكريم ومراجعة الحفظ والتعلم، مع مساعد ذكي',
         theme_color: '#1a5c3a',
         background_color: '#f5f0e8',
         display: 'standalone',
