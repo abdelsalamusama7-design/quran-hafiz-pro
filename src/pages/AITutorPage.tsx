@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import PageHeader from '@/components/PageHeader';
+import QuranReferenceLookup from '@/components/QuranReferenceLookup';
 import { Send, Loader2, Bot, User, Sparkles } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 
@@ -103,9 +104,11 @@ const AITutorPage = () => {
         <p className="text-sm text-muted-foreground">
           {lang === 'ar' ? 'اسألني عن التجويد، الحفظ، التفسير، أو أي شيء عن القرآن' : 'Ask me about Tajweed, memorization, Tafsir, or anything about Quran'}
         </p>
+        <p role="note" className="mt-2 rounded-lg bg-muted p-2 text-xs text-muted-foreground">{lang === 'ar' ? 'مساعد تجريبي، وليس مرجعًا شرعيًا معتمدًا. تحقّق من نص القرآن والمصادر، وراجع أهل العلم في مسائل التفسير والأحكام.' : 'Experimental assistant, not an accredited scholarly authority. Verify Quranic text and sources and consult qualified scholars for interpretation and rulings.'}</p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 space-y-3">
+        <QuranReferenceLookup lang={lang} />
         {messages.length === 0 && (
           <div className="space-y-3 mt-4">
             <div className="bg-primary/5 rounded-xl p-4 text-center">
@@ -143,6 +146,7 @@ const AITutorPage = () => {
             }`}>
               {msg.role === 'assistant' ? (
                 <div className="prose prose-sm dark:prose-invert max-w-none [&>p]:mb-2 [&>ul]:mb-2 [&>ol]:mb-2">
+                  <p className="text-[11px] font-medium text-muted-foreground">{lang === 'ar' ? 'إجابة مولّدة بالذكاء الاصطناعي — ليست نصًا موثقًا من المرجع أعلاه' : 'AI-generated answer — not a verified quotation from the reference above'}</p>
                   <ReactMarkdown>{msg.content}</ReactMarkdown>
                 </div>
               ) : msg.content}

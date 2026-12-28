@@ -289,7 +289,7 @@ const DownloadsPage = () => {
       {/* Tips */}
       <div className="bg-muted/50 rounded-xl p-3 text-xs text-muted-foreground space-y-1">
         <p>💡 {lang === 'ar' ? 'نصائح:' : 'Tips:'}</p>
-        <p>• {lang === 'ar' ? 'السور المُنزّلة شغّالة بالكامل بدون إنترنت' : 'Downloaded surahs work fully offline'}</p>
+        <p>• {lang === 'ar' ? 'النص العربي والتلاوة المحفوظان يعملان دون اتصال ما دام التخزين متاحاً؛ التفسير والترجمة قد يحتاجان الإنترنت. أعد تنزيل السور القديمة للتحقق منها.' : 'Saved Arabic text and audio work offline while their cached files remain available; translation/tafsir may need internet. Recheck older downloads.'}</p>
         <p>• {lang === 'ar' ? 'كل قارئ يُحفظ بشكل منفصل' : 'Each reciter is stored separately'}</p>
         <p>• {lang === 'ar' ? 'احذف ما لا تحتاجه لتوفير المساحة' : 'Remove unused downloads to save space'}</p>
       </div>
