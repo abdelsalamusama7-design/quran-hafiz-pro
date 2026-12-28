@@ -10,7 +10,8 @@ const SURAH_OFFSETS: Record<number, number> = {};
   }
 }
 
-const TEXT_CACHE_KEY = 'hafiz_offline_surahs_v1';
+// Previous records could claim completion without cached bytes; re-download verifies existing assets.
+const TEXT_CACHE_KEY = 'hafiz_offline_surahs_v2';
 const SURAH_CACHE_NAME = 'hafiz-surah-text';
 const AUDIO_CACHE_NAME = 'hafiz-audio-cache';
 
@@ -39,9 +40,7 @@ const readMeta = (): Record<string, OfflineSurahMeta> => {
 };
 
 const writeMeta = (meta: Record<string, OfflineSurahMeta>) => {
-  try {
-    localStorage.setItem(TEXT_CACHE_KEY, JSON.stringify(meta));
-  } catch {}
+  localStorage.setItem(TEXT_CACHE_KEY, JSON.stringify(meta));
 };
 
 const metaKey = (surahId: number, reciter: string) => `${surahId}__${reciter}`;
@@ -62,6 +61,44 @@ const getAudioUrl = (reciterFolder: string, surahId: number, verseNum: number) =
 
 const getTextUrl = (surahId: number) => `https://api.alquran.cloud/v1/surah/${surahId}`;
 
+/** Read the explicitly downloaded text cache, which is separate from transient Workbox caches. */
+const validSurahText = (data: any, surahId: number): boolean =>
+  data?.data?.number === surahId &&
+  Array.isArray(data.data.ayahs) &&
+  data.data.ayahs.length === VERSE_COUNTS[surahId - 1] &&
+  data.data.ayahs.every((a: {numberInSurah?: number; text?: string}, i: number) =>
+    a.numberInSurah === i + 1 && typeof a.text === 'string' && !!a.text.trim());
+
+export const fetchSurahText = async (surahId: number): Promise<Response> => {
+  const url = getTextUrl(surahId);
+  if ('caches' in window) {
+    try {
+      const cached = await (await caches.open(SURAH_CACHE_NAME)).match(url);
+      if (cached?.ok && validSurahText(await cached.clone().json(), surahId)) return cached;
+    } catch { /* Network fallback */ }
+  }
+  const response = await fetch(url);
+  if (!response.ok || !validSurahText(await response.clone().json(), surahId)) throw new Error('Incomplete surah text');
+  return response;
+};
+
+const audioBody = async (res?: Response): Promise<Blob | null> => {
+  if (!res?.ok) return null;
+  const type = res.headers.get('content-type') || '';
+  if (type.startsWith('text/') || type.includes('json')) return null;
+  const blob = await res.clone().blob();
+  return blob.size > 0 ? blob : null;
+};
+
+export const getDownloadedAudioBlob = async (reciterFolder: string, surahId: number, verseNum: number): Promise<Blob | null> => {
+  if (!('caches' in window)) return null;
+  try {
+    const response = await (await caches.open(AUDIO_CACHE_NAME)).match(getAudioUrl(reciterFolder, surahId, verseNum));
+    return await audioBody(response);
+  } catch { /* Network fallback */ }
+  return null;
+};
+
 /**
  * Download a surah's text + all verses' audio for offline use.
  * Uses Cache Storage API (works with the PWA service worker).
@@ -76,20 +113,24 @@ export const downloadSurah = async (
   if (!verseCount) return { success: false, error: 'Invalid surah' };
 
   try {
+    if (!('caches' in window)) throw new Error('Offline storage unavailable');
     // 1) Fetch and cache surah text
     onProgress?.({ surahId, current: 0, total: verseCount + 1, phase: 'text' });
     const textRes = await fetch(getTextUrl(surahId));
     if (!textRes.ok) throw new Error('Failed to fetch surah text');
 
-    if ('caches' in window) {
-      const textCache = await caches.open(SURAH_CACHE_NAME);
-      await textCache.put(getTextUrl(surahId), textRes.clone());
+    const textData = await textRes.clone().json();
+    if (!validSurahText(textData, surahId)) {
+      throw new Error('Incomplete surah text');
     }
+    const textCache = await caches.open(SURAH_CACHE_NAME);
+    await textCache.put(getTextUrl(surahId), textRes.clone());
 
     // 2) Download all audio verses (in batches of 5 for parallel speed without DDoS)
-    const audioCache = 'caches' in window ? await caches.open(AUDIO_CACHE_NAME) : null;
+    const audioCache = await caches.open(AUDIO_CACHE_NAME);
     const BATCH = 5;
     let totalBytes = 0;
+    let completed = 0;
 
     for (let start = 1; start <= verseCount; start += BATCH) {
       const batch: Promise<number>[] = [];
@@ -100,16 +141,13 @@ export const downloadSurah = async (
             try {
               // Skip if already cached
               if (audioCache) {
-                const existing = await audioCache.match(url);
-                if (existing) {
-                  const blob = await existing.clone().blob();
-                  return blob.size;
-                }
+                const existing = await audioBody(await audioCache.match(url));
+                if (existing) return existing.size;
               }
               const res = await fetch(url);
-              if (!res.ok) return 0;
-              if (audioCache) await audioCache.put(url, res.clone());
-              const blob = await res.clone().blob();
+              const blob = await audioBody(res);
+              if (!blob) return 0;
+              await audioCache.put(url, res.clone());
               return blob.size;
             } catch {
               return 0;
@@ -119,10 +157,11 @@ export const downloadSurah = async (
       }
       const sizes = await Promise.all(batch);
       totalBytes += sizes.reduce((a, b) => a + b, 0);
-      const done = Math.min(start + BATCH - 1, verseCount);
-      onProgress?.({ surahId, current: done, total: verseCount, phase: 'audio' });
+      completed += sizes.filter(size => size > 0).length;
+      onProgress?.({ surahId, current: completed, total: verseCount, phase: 'audio' });
     }
 
+    if (completed !== verseCount) throw new Error('Some audio files could not be saved. Please retry.');
     // 3) Save metadata
     const meta = readMeta();
     meta[metaKey(surahId, reciterId)] = {
