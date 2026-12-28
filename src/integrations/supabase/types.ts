@@ -393,6 +393,30 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_challenge_participant_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          challenge_id: string
+          participant_count: number
+        }[]
+      }
+      get_circle_member_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          circle_id: string
+          member_count: number
+        }[]
+      }
+      get_leaderboard: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          display_name: string
+          id: string
+          streak_days: number
+          total_points: number
+          verses_memorized: number
+        }[]
+      }
       is_family_member: {
         Args: { _family_id: string; _user_id: string }
         Returns: boolean

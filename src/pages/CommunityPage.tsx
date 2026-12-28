@@ -16,7 +16,6 @@ type TabType = 'leaderboard' | 'circles' | 'challenges';
 
 interface Profile {
   id: string;
-  user_id: string;
   display_name: string;
   total_points: number;
   verses_memorized: number;
@@ -111,30 +110,34 @@ const CommunityPage = () => {
   };
 
   const loadLeaderboard = async () => {
-    const { data } = await supabase.from('profiles').select('*').order('total_points', { ascending: false }).limit(50);
+    const { data } = await supabase.rpc('get_leaderboard');
     if (data) setProfiles(data);
   };
 
   const loadCircles = async () => {
     const { data: circlesData } = await supabase.from('memorization_circles').select('*').order('created_at', { ascending: false });
     if (circlesData) {
-      const withCounts = await Promise.all(circlesData.map(async (c) => {
-        const { count } = await supabase.from('circle_members').select('*', { count: 'exact', head: true }).eq('circle_id', c.id);
-        return { ...c, member_count: count ?? 0 };
-      }));
-      setCircles(withCounts);
+      const { data: counts } = await supabase.rpc('get_circle_member_counts');
+      const countMap = new Map((counts ?? []).map(r => [r.circle_id, Number(r.member_count)]));
+      setCircles(circlesData.map(c => ({ ...c, member_count: countMap.get(c.id) ?? 0 })));
     }
   };
 
   const loadChallenges = async () => {
     const { data: challengesData } = await supabase.from('challenges').select('*').order('created_at', { ascending: false });
     if (challengesData && user) {
-      const withDetails = await Promise.all(challengesData.map(async (ch) => {
-        const { count } = await supabase.from('challenge_participants').select('*', { count: 'exact', head: true }).eq('challenge_id', ch.id);
-        const { data: myPart } = await supabase.from('challenge_participants').select('progress').eq('challenge_id', ch.id).eq('user_id', user.id).maybeSingle();
-        return { ...ch, participant_count: count ?? 0, my_progress: myPart?.progress, joined: !!myPart };
-      }));
-      setChallenges(withDetails);
+      const [{ data: counts }, { data: mine }] = await Promise.all([
+        supabase.rpc('get_challenge_participant_counts'),
+        supabase.from('challenge_participants').select('challenge_id, progress').eq('user_id', user.id),
+      ]);
+      const countMap = new Map((counts ?? []).map(r => [r.challenge_id, Number(r.participant_count)]));
+      const myMap = new Map((mine ?? []).map(r => [r.challenge_id, r.progress]));
+      setChallenges(challengesData.map(ch => ({
+        ...ch,
+        participant_count: countMap.get(ch.id) ?? 0,
+        my_progress: myMap.get(ch.id),
+        joined: myMap.has(ch.id),
+      })));
     }
   };
 
