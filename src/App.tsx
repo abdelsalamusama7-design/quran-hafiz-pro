@@ -33,6 +33,7 @@ import MushafTafsirPage from "./pages/MushafTafsirPage";
 import PrayerTimesPage from "./pages/PrayerTimesPage";
 import AdhanPage from "./pages/AdhanPage";
 import NotFound from "./pages/NotFound";
+import IslamicLibraryPage from "./pages/IslamicLibraryPage";
 import { useActivitySync } from "@/hooks/useActivitySync";
 
 const ActivitySyncBoot = () => {
@@ -54,6 +55,7 @@ const App = () => (
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/quran" element={<QuranPage />} />
+              <Route path="/islamic-library" element={<IslamicLibraryPage />} />
               <Route path="/surah/:id" element={<SurahViewPage />} />
               <Route path="/progress" element={<ProgressPage />} />
               <Route path="/settings" element={<SettingsPage />} />

@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import PageHeader from '@/components/PageHeader';
+import AcademyBranding from '@/components/AcademyBranding';
 import { useTheme } from '@/hooks/useTheme';
 import { useFontSize } from '@/hooks/useFontSize';
 import { Globe, Type, Volume2, Sun, Moon } from 'lucide-react';
@@ -10,6 +12,12 @@ const SettingsPage = () => {
   const audio = useAudio();
   const { theme, toggleTheme } = useTheme();
   const { fontSize, setFontSize } = useFontSize();
+  const [uiSize, setUiSize] = useState<'normal'|'large'>(() => document.documentElement.dataset.uiSize === 'large' ? 'large' : 'normal');
+  const updateUiSize = (size: 'normal'|'large') => {
+    setUiSize(size);
+    document.documentElement.dataset.uiSize = size;
+    try { localStorage.setItem('hafiz-ui-size', size); } catch {}
+  };
 
   const fontSizes = [
     { key: 'small' as const, label: t('small') },
@@ -42,6 +50,13 @@ const SettingsPage = () => {
         </div>
       </div>
 
+      <section className="bg-card rounded-xl p-4 shadow-islamic">
+        <h2 className="font-semibold text-foreground text-lg">{lang === 'ar' ? 'راحة العين وحجم واجهة التطبيق' : 'Comfort and interface text size'}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{lang === 'ar' ? 'اختَر حجمًا أوضح للأزرار والنصوص، بشكل مستقل عن حجم آيات القرآن.' : 'Choose larger navigation and interface text independently of the Quran text.'}</p>
+        <div className="grid grid-cols-2 gap-3 mt-3">
+          {(['normal','large'] as const).map(size => <button key={size} aria-pressed={uiSize===size} onClick={()=>updateUiSize(size)} className={'min-h-12 rounded-lg border px-2 py-3 font-semibold '+(size===uiSize?'bg-primary text-primary-foreground':'bg-secondary text-secondary-foreground')}>{lang === 'ar' ? (size==='large'?'خط وأزرار أكبر':'الحجم العادي'):(size==='large'?'Larger text & controls':'Normal size')}</button>)}
+        </div>
+      </section>
       {/* Language */}
       <div className="bg-card rounded-xl p-4 shadow-islamic">
         <div className="flex items-center gap-3 mb-3">
@@ -112,6 +127,7 @@ const SettingsPage = () => {
           بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
         </p>
       </div>
+      <AcademyBranding />
     </div>
   );
 };

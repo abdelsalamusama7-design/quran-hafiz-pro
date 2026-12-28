@@ -1,3 +1,4 @@
+import { fetchSurahText } from '@/lib/offlineDownloads';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useMemorization } from '@/hooks/useMemorization';
@@ -45,13 +46,19 @@ const SurahViewPage = () => {
 
   useEffect(() => {
     if (!surah) return;
+    let active = true;
     setLoading(true);
+    setVerses([]);
+    setTranslations([]);
+    setTafsir([]);
+    setWordsData({});
+    setExpandedVerse(null);
 
     // Fetch Arabic text
-    const fetchArabic = fetch(`https://api.alquran.cloud/v1/surah/${surah.id}`)
+    const fetchArabic = fetchSurahText(surah.id)
       .then(r => r.json())
       .then(data => {
-        if (data.data?.ayahs) {
+        if (active && data.data?.ayahs) {
           setVerses(data.data.ayahs.map((a: any) => ({ number: a.numberInSurah, text: a.text })));
         }
       });
@@ -60,7 +67,7 @@ const SurahViewPage = () => {
     const fetchTranslation = fetch(`https://api.alquran.cloud/v1/surah/${surah.id}/en.asad`)
       .then(r => r.json())
       .then(data => {
-        if (data.data?.ayahs) {
+        if (active && data.data?.ayahs) {
           setTranslations(data.data.ayahs.map((a: any) => ({ number: a.numberInSurah, text: a.text })));
         }
       })
@@ -70,14 +77,16 @@ const SurahViewPage = () => {
     const fetchTafsir = fetch(`https://api.alquran.cloud/v1/surah/${surah.id}/ar.muyassar`)
       .then(r => r.json())
       .then(data => {
-        if (data.data?.ayahs) {
+        if (active && data.data?.ayahs) {
           setTafsir(data.data.ayahs.map((a: any) => ({ number: a.numberInSurah, text: a.text })));
         }
       })
       .catch(() => {});
 
     Promise.all([fetchArabic, fetchTranslation, fetchTafsir])
-      .finally(() => setLoading(false));
+      .catch(() => {})
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [surah]);
 
   // Fetch word-by-word data for a specific verse on demand
@@ -199,8 +208,11 @@ const SurahViewPage = () => {
             </div>
           ))}
         </div>
+      ) : verses.length === 0 ? (
+        <p role="alert" className="p-4 text-muted-foreground">{lang === 'ar' ? 'تعذّر تحميل نص السورة. تحقق من اتصالك أو التنزيل.' : 'Surah text unavailable. Check connection or download.'}</p>
       ) : (
         <div className="space-y-3">
+          {((activeTab === 'translation' && translations.length === 0) || (activeTab === 'tafsir' && tafsir.length === 0)) && <p role="status" className="p-2 text-muted-foreground">{lang === 'ar' ? 'هذه المادة غير متاحة حاليًا؛ قد تحتاج اتصالًا بالإنترنت.' : 'This material is currently unavailable; it may require a connection.'}</p>}
           {verses.map(verse => {
             const memorized = isVerseMemorized(surah.id, verse.number);
             const isCurrentPlaying = audio.currentSurahId === surah.id && audio.currentVerse === verse.number;

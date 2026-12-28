@@ -1,7 +1,9 @@
+import { getDownloadedAudioBlob } from '@/lib/offlineDownloads';
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 
 export interface AudioState {
   isPlaying: boolean;
+  playbackError?: boolean;
   currentSurahId: number | null;
   currentVerse: number;
   speed: number;
@@ -57,6 +59,16 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackGeneration = useRef(0);
+  const objectUrlRef = useRef<string | null>(null);
+  const releaseAudio = useCallback(() => {
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -64,21 +76,35 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return reciters.find(r => r.id === state.reciter)?.folder || '128/ar.alafasy';
   }, [state.reciter]);
 
-  const playVerse = useCallback((surahId: number, verseNum: number) => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
+  const playVerse = useCallback(async (surahId: number, verseNum: number) => {
+    const generation = ++playbackGeneration.current;
+    releaseAudio();
+    setState(prev => ({ ...prev, isPlaying: false, playbackError: false, currentSurahId: surahId, currentVerse: verseNum }));
     const folder = reciters.find(r => r.id === stateRef.current.reciter)?.folder || '128/ar.alafasy';
-    const url = getAudioUrl(folder, surahId, verseNum);
+    let url = getAudioUrl(folder, surahId, verseNum);
+    if (!navigator.onLine) {
+      const downloaded = await getDownloadedAudioBlob(folder, surahId, verseNum);
+      if (generation !== playbackGeneration.current) return;
+      if (downloaded) {
+        url = URL.createObjectURL(downloaded);
+        objectUrlRef.current = url;
+      } else {
+        setState(prev => ({ ...prev, playbackError: true }));
+        return;
+      }
+    }
     const audio = new Audio(url);
     audio.playbackRate = stateRef.current.speed;
     audioRef.current = audio;
+    const failed = () => { if (audioRef.current === audio) setState(prev => ({ ...prev, isPlaying: false, playbackError: true })); };
+    audio.onerror = failed;
 
     audio.onended = () => {
+      if (audioRef.current !== audio) return;
       const s = stateRef.current;
       if (s.loopVerse) {
         audio.currentTime = 0;
-        audio.play().catch(() => {});
+        audio.play().catch(failed);
       } else {
         const maxVerse = getMaxVerse(surahId);
         if (verseNum < maxVerse) {
@@ -89,27 +115,29 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     };
 
-    audio.play().catch(() => {});
     setState(prev => ({ ...prev, isPlaying: true, currentSurahId: surahId, currentVerse: verseNum }));
-  }, []);
+    audio.play().catch(failed);
+  }, [releaseAudio]);
 
   const pause = useCallback(() => {
+    ++playbackGeneration.current;
     audioRef.current?.pause();
     setState(prev => ({ ...prev, isPlaying: false }));
   }, []);
 
   const resume = useCallback(() => {
-    audioRef.current?.play().catch(() => {});
-    setState(prev => ({ ...prev, isPlaying: true }));
-  }, []);
+    const saved = stateRef.current;
+    const audio = audioRef.current;
+    if (!audio) { if (saved.currentSurahId) void playVerse(saved.currentSurahId, saved.currentVerse); return; }
+    setState(prev => ({ ...prev, isPlaying: true, playbackError: false }));
+    audio.play().catch(() => { if (audioRef.current === audio) setState(prev => ({...prev, isPlaying:false, playbackError:true})); });
+  }, [playVerse]);
 
   const stop = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    setState(prev => ({ ...prev, isPlaying: false, currentSurahId: null }));
-  }, []);
+    ++playbackGeneration.current;
+    releaseAudio();
+    setState(prev => ({ ...prev, isPlaying: false, currentSurahId: null, playbackError: false }));
+  }, [releaseAudio]);
 
   const setSpeed = useCallback((speed: number) => {
     if (audioRef.current) audioRef.current.playbackRate = speed;
@@ -121,8 +149,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const setReciter = useCallback((reciter: string) => {
-    setState(prev => ({ ...prev, reciter }));
-  }, []);
+    ++playbackGeneration.current;
+    releaseAudio();
+    setState(prev => ({ ...prev, reciter, isPlaying: false, playbackError: false }));
+  }, [releaseAudio]);
 
   const nextVerse = useCallback(() => {
     const s = stateRef.current;
@@ -143,9 +173,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     return () => {
-      audioRef.current?.pause();
+      ++playbackGeneration.current;
+      releaseAudio();
     };
-  }, []);
+  }, [releaseAudio]);
 
   return (
     <AudioContext.Provider value={{ ...state, playVerse, pause, resume, stop, setSpeed, setLoopVerse, setReciter, nextVerse, prevVerse }}>
