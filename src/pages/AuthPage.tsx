@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { BookOpen, Mail, Lock, User } from 'lucide-react';
+import { Mail, Lock, User } from 'lucide-react';
+import AcademyBranding from '@/components/AcademyBranding';
 
 const AuthPage = () => {
   const [isLogin, setIsLogin] = useState(true);
@@ -66,12 +67,10 @@ const AuthPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4">
+    <div className="min-h-screen bg-background flex items-center justify-center px-4 pt-8 pb-28">
       <div className="w-full max-w-sm space-y-6">
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto">
-            <BookOpen className="w-8 h-8 text-primary" />
-          </div>
+          <AcademyBranding compact />
           <h1 className="text-2xl font-bold text-foreground font-arabic">
             {lang === 'ar' ? 'مجتمع الحفاظ' : 'Huffaz Community'}
           </h1>

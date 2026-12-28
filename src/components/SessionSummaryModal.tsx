@@ -26,16 +26,11 @@ const SessionSummaryModal = ({ summary, onClose }: Props) => {
     summary.averageAccuracy >= 85 ? 'text-green-500' :
     summary.averageAccuracy >= 60 ? 'text-yellow-500' : 'text-destructive';
 
-  const grade =
-    summary.averageAccuracy >= 95 ? (lang === 'ar' ? 'ممتاز جداً 🌟' : 'Outstanding 🌟') :
-    summary.averageAccuracy >= 85 ? (lang === 'ar' ? 'ممتاز ✨' : 'Excellent ✨') :
-    summary.averageAccuracy >= 70 ? (lang === 'ar' ? 'جيد جداً 👏' : 'Very Good 👏') :
-    summary.averageAccuracy >= 50 ? (lang === 'ar' ? 'جيد، استمر 💪' : 'Good, keep going 💪') :
-    (lang === 'ar' ? 'تحتاج مراجعة 📖' : 'Needs review 📖');
+  const grade = lang === 'ar' ? 'ملخص تمرين نصي؛ راجعه مع المعلم' : 'Text practice summary; verify with a teacher';
 
   const shareText = lang === 'ar'
-    ? `🕌 أتممت جلسة تسميع في حافظ القرآن!\n\n📖 سورة ${summary.surahName}\n✅ ${summary.versesCompleted} آية\n🎯 دقة ${summary.averageAccuracy}%\n⏱️ ${summary.durationMinutes} دقيقة\n⭐ ${summary.pointsEarned} نقطة\n\n#حافظ_القرآن`
-    : `🕌 Completed a recitation session on Quran Hafiz!\n\n📖 Surah ${summary.surahName}\n✅ ${summary.versesCompleted} verses\n🎯 ${summary.averageAccuracy}% accuracy\n⏱️ ${summary.durationMinutes} min\n⭐ ${summary.pointsEarned} pts\n\n#QuranHafiz`;
+    ? `🕌 أتممت جلسة تسميع في حافظ القرآن!\n\n📖 سورة ${summary.surahName}\n✅ ${summary.versesCompleted} آية\n🎯 تقدير مطابقة النص ${summary.averageAccuracy}%\n⏱️ ${summary.durationMinutes} دقيقة\n⭐ ${summary.pointsEarned} نقطة\n\n#حافظ_القرآن`
+    : `🕌 Completed a recitation session on Quran Hafiz!\n\n📖 Surah ${summary.surahName}\n✅ ${summary.versesCompleted} verses\n🎯 ${summary.averageAccuracy}% text estimate\n⏱️ ${summary.durationMinutes} min\n⭐ ${summary.pointsEarned} pts\n\n#QuranHafiz`;
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -99,7 +94,7 @@ const SessionSummaryModal = ({ summary, onClose }: Props) => {
           <div className="grid grid-cols-2 gap-2">
             <StatCard
               icon={<Target size={18} />}
-              label={lang === 'ar' ? 'الدقة' : 'Accuracy'}
+              label={lang === 'ar' ? 'تقدير النص' : 'Text estimate'}
               value={`${summary.averageAccuracy}%`}
               valueClassName={accuracyColor}
               bgClassName="bg-primary/5"
@@ -130,7 +125,7 @@ const SessionSummaryModal = ({ summary, onClose }: Props) => {
           {/* Accuracy bar */}
           <div className="bg-muted/50 rounded-xl p-3">
             <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-muted-foreground">{lang === 'ar' ? 'مستوى الدقة' : 'Accuracy Level'}</span>
+              <span className="text-muted-foreground">{lang === 'ar' ? 'تقدير المطابقة النصية' : 'Text match estimate'}</span>
               <span className={`font-bold ${accuracyColor}`}>{summary.averageAccuracy}%</span>
             </div>
             <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
@@ -170,7 +165,7 @@ const SessionSummaryModal = ({ summary, onClose }: Props) => {
           {summary.topMistakes.length === 0 && summary.averageAccuracy >= 85 && (
             <div className="bg-green-50 dark:bg-green-900/20 rounded-xl p-3 text-center border border-green-200 dark:border-green-800">
               <p className="text-sm text-green-700 dark:text-green-300 font-arabic">
-                {lang === 'ar' ? '🎉 ما شاء الله، تلاوة بدون أخطاء تذكر!' : '🎉 MashaAllah, no notable mistakes!'}
+                {lang === 'ar' ? 'لا توجد ملاحظات نصية معروضة؛ لا يُعد ذلك تحققًا من صحة التلاوة.' : 'No text differences displayed; this does not verify recitation.'}
               </p>
             </div>
           )}

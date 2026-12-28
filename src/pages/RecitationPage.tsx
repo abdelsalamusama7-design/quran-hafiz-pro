@@ -1,3 +1,6 @@
+import { fetchSurahText } from '@/lib/offlineDownloads';
+import { reviewSelectedVerse, type VerseReview } from '@/lib/selectedVerseReview';
+import { isCurrentCorrection, canAdvanceFromTranscript, textMatchEstimate } from '@/lib/recitationSafety';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -18,20 +21,7 @@ import { logActivity } from '@/lib/logActivity';
 
 type Mode = 'live-listen' | 'auto-detect' | 'correct' | 'blind' | 'practice';
 
-interface Mistake {
-  type: 'pronunciation' | 'missing_word' | 'extra_word' | 'tajweed' | 'order';
-  word: string;
-  correction: string;
-  explanation: string;
-}
-
-interface AnalysisResult {
-  accuracy: number;
-  mistakes: Mistake[];
-  tajweedNotes?: string[];
-  overallFeedback: string;
-  tips: string[];
-}
+type AnalysisResult = { review: VerseReview; surahName: string; verseNumber: number };
 
 interface DetectedVerse {
   surahNumber: number;
@@ -64,6 +54,7 @@ const RecitationPage = () => {
   const [selectedSurah, setSelectedSurah] = useState<number | null>(null);
   const [selectedVerse, setSelectedVerse] = useState<number>(1);
   const [verses, setVerses] = useState<{ number: number; text: string }[]>([]);
+  const verseFetchSeq = useRef(0);
   const [isRecording, setIsRecording] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -74,12 +65,22 @@ const RecitationPage = () => {
   const [showVerseText, setShowVerseText] = useState(true);
   const [blindRevealedWords, setBlindRevealedWords] = useState<Set<number>>(new Set());
   const recognitionRef = useRef<any>(null);
+  const analysisGeneration = useRef(0);
+  const finalizedText = useRef('');
+  const recordingTarget = useRef('');
+  const micConsentRef = useRef(false);
+  const [micConsent, setMicConsent] = useState(false);
+  const checkMicConsent = () => {
+    if (micConsentRef.current) return true;
+    toast({ title: lang === 'ar' ? 'اقرأ تنبيه الخصوصية ووافق قبل استخدام الميكروفون' : 'Read and accept the privacy notice before using the microphone', variant: 'destructive' });
+    return false;
+  };
 
   // Live listening state
   const [liveMessages, setLiveMessages] = useState<LiveMessage[]>([]);
   const [isLiveListening, setIsLiveListening] = useState(false);
   const [liveAccuracy, setLiveAccuracy] = useState<number | null>(null);
-  const [voiceFeedback, setVoiceFeedback] = useState(true);
+  const [voiceFeedback, setVoiceFeedback] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const lastProcessedRef = useRef('');
   const lastUserTextRef = useRef('');
@@ -88,6 +89,8 @@ const RecitationPage = () => {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const liveRecognitionRef = useRef<any>(null);
   const isLiveListeningRef = useRef(false);
+  const correctionGeneration = useRef(0);
+  const completedVerseKeys = useRef(new Set<string>());
   // Track finalized result indices to avoid double-counting when browsers
   // re-emit results from before resultIndex (Chrome Android bug)
   const finalizedIndicesRef = useRef<Set<number>>(new Set());
@@ -116,8 +119,8 @@ const RecitationPage = () => {
 
   // Auto-advance + session tracking
   const [versesCompleted, setVersesCompleted] = useState(0);
-  const [autoAdvance, setAutoAdvance] = useState(true);
-  const [repeatLowAccuracy, setRepeatLowAccuracy] = useState(true);
+  const [autoAdvance, setAutoAdvance] = useState(false);
+  const [repeatLowAccuracy, setRepeatLowAccuracy] = useState(false);
   const sessionStartRef = useRef<number | null>(null);
   const accuracySumRef = useRef(0);
   const accuracyCountRef = useRef(0);
@@ -230,7 +233,7 @@ const RecitationPage = () => {
   // === Mic calibration (saves personalized sensitivity thresholds) ===
   const [calibrating, setCalibrating] = useState(false);
   const runMicCalibration = useCallback(async () => {
-    if (calibrating) return;
+    if (calibrating || !checkMicConsent()) return;
     setCalibrating(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -322,7 +325,7 @@ const RecitationPage = () => {
   }, [liveMessages]);
 
   const modes: { id: Mode; icon: any; labelAr: string; labelEn: string; descAr: string; descEn: string }[] = [
-    { id: 'live-listen', icon: MessageCircle, labelAr: 'تسميع مباشر', labelEn: 'Live Listen', descAr: 'شيخ AI يسمعلك ويصحح فوراً', descEn: 'AI teacher listens & corrects live' },
+    { id: 'live-listen', icon: MessageCircle, labelAr: 'تسميع مباشر', labelEn: 'Live Listen', descAr: 'مساعد تجريبي لمراجعة النص المستخرج من صوتك', descEn: 'Experimental speech-to-text practice assistant' },
     { id: 'auto-detect', icon: Sparkles, labelAr: 'اقرأ وأنا أتابعك', labelEn: 'Auto Detect', descAr: 'اقرأ أي آية وسأحددها تلقائياً', descEn: 'Read any verse and I\'ll identify it' },
     { id: 'correct', icon: Mic, labelAr: 'تصحيح التلاوة', labelEn: 'Correction', descAr: 'اختر آية وسجّل تلاوتك', descEn: 'Select a verse and record' },
     { id: 'blind', icon: EyeOff, labelAr: 'حفظ بدون نظر', labelEn: 'Blind Mode', descAr: 'اختبر حفظك بدون رؤية النص', descEn: 'Test memorization without seeing text' },
@@ -330,10 +333,12 @@ const RecitationPage = () => {
   ];
 
   const fetchVerses = useCallback((surahId: number) => {
-    fetch(`https://api.alquran.cloud/v1/surah/${surahId}`)
+    const seq = ++verseFetchSeq.current;
+    setVerses([]);
+    fetchSurahText(surahId)
       .then(r => r.json())
       .then(data => {
-        if (data.data?.ayahs) {
+        if (seq === verseFetchSeq.current && data.data?.ayahs) {
           setVerses(data.data.ayahs.map((a: any) => ({ number: a.numberInSurah, text: a.text })));
         }
       })
@@ -364,8 +369,10 @@ const RecitationPage = () => {
   }, []);
 
   const sendLiveCorrection = useCallback(async (userText: string) => {
-    if (isProcessingRef.current) return;
+    if (!isLiveListeningRef.current || isProcessingRef.current) return;
+    const generation = correctionGeneration.current;
     const ctx = liveContextRef.current;
+    const isCurrent = () => isCurrentCorrection(generation, correctionGeneration.current, isLiveListeningRef.current, ctx, liveContextRef.current);
     if (!ctx.surahId || !ctx.verseText) return;
 
     const trimmed = userText.trim();
@@ -389,52 +396,57 @@ const RecitationPage = () => {
       });
 
       if (error) throw error;
+      if (!isCurrent()) return;
 
       if (data?.message) {
+        const estimate = textMatchEstimate(trimmed, ctx.verseText);
+        const recordedWord = typeof data.wrongWord === 'string' && trimmed.split(/\s+/).includes(data.wrongWord) ? data.wrongWord : undefined;
+        const sourceWord = typeof data.correctWord === 'string' && ctx.verseText.split(/\s+/).includes(data.correctWord) ? data.correctWord : undefined;
         const newMsg: LiveMessage = {
           id: ++msgIdRef.current,
           type: 'agent',
-          text: data.message,
-          status: data.status,
-          wrongWord: data.wrongWord,
-          correctWord: data.correctWord,
-          accuracy: data.accuracy,
+          text: estimate === 100
+            ? (lang === 'ar' ? 'النص المستخرج مطابق للنص المرجعي؛ راجع التلاوة مع المعلم.' : 'Transcript matches the source text; verify recitation with a teacher.')
+            : (lang === 'ar' ? 'لم تتأكد المطابقة النصية بالكامل؛ راجع النص وأعد المحاولة مع معلمك.' : 'Text match has not been established; review the source and try again with your teacher.'),
+          status: estimate === 100 ? 'correct' : 'partial',
+          wrongWord: recordedWord,
+          correctWord: sourceWord,
+          accuracy: estimate ?? undefined,
           timestamp: new Date(),
         };
         setLiveMessages(prev => [...prev, newMsg]);
 
         if (data.status === 'mistake') {
-          previousMistakesRef.current.push(data.message);
-          // Track for session summary (use the wrong word if available, else first word of message)
-          const mistakeKey = (data.wrongWord || data.correctWord || '').trim();
+          // Only store suggestions grounded in the captured transcript or displayed source.
+          const mistakeKey = recordedWord || sourceWord || '';
           if (mistakeKey) {
             const map = mistakeWordsRef.current;
             map.set(mistakeKey, (map.get(mistakeKey) || 0) + 1);
           }
           // Track for the Mushaf-view "أخطاء" drawer
           setSessionMistakes(prev => [...prev, {
-            wrongWord: data.wrongWord,
-            correctWord: data.correctWord,
-            message: data.message,
+            wrongWord: recordedWord,
+            correctWord: sourceWord,
+            message: lang === 'ar' ? 'ملاحظة نصية محتملة؛ راجعها مع المعلم.' : 'Possible text difference; review with your teacher.',
             verseNumber: ctx.verseNum,
           }]);
         }
 
-        if (data.accuracy !== undefined) {
-          setLiveAccuracy(data.accuracy);
-          accuracySumRef.current += data.accuracy;
+        if (estimate !== null) {
+          setLiveAccuracy(estimate);
+          accuracySumRef.current += estimate;
           accuracyCountRef.current += 1;
         }
 
-        // Voice feedback
-        if (data.status === 'mistake' && data.message) {
-          speak(data.message);
-        } else if (data.status === 'forgot' && data.correctWord) {
-          speak(data.correctWord);
+        // Do not synthesize unverified model-generated Quran words or corrections.
+        if (data.status === 'mistake' || data.status === 'forgot') {
+          speak(lang === 'ar' ? 'راجع النص مع معلمك' : 'Review the text with your teacher');
         }
 
         // === AUTO-ADVANCE on high accuracy ===
-        if (autoAdvanceRef.current && data.status === 'correct' && (data.accuracy ?? 0) >= 85) {
+        const completedKey = `${ctx.surahId}:${ctx.verseNum}`;
+        if (canAdvanceFromTranscript({ enabled: autoAdvanceRef.current, status: data.status, transcript: trimmed, expected: ctx.verseText, alreadyCounted: completedVerseKeys.current.has(completedKey) })) {
+          completedVerseKeys.current.add(completedKey);
           // Mark verse as completed
           setVersesCompleted(c => c + 1);
           versesCompletedRef.current += 1;
@@ -459,6 +471,7 @@ const RecitationPage = () => {
 
             // Update verse selection + context after a brief pause
             setTimeout(() => {
+              if (!isCurrent()) return;
               setSelectedVerse(nextVerse.number);
               liveContextRef.current = {
                 surahId,
@@ -478,11 +491,11 @@ const RecitationPage = () => {
               id: ++msgIdRef.current,
               type: 'system',
               text: lang === 'ar'
-                ? `🌟 ما شاء الله! أتممت سورة ${surah?.name}`
-                : `🌟 MashaAllah! You completed Surah ${surah?.nameEn}`,
+                ? `🌟 وصلت لنهاية المراجعة النصية لسورة ${surah?.name}`
+                : `🌟 Text practice reached the end of Surah ${surah?.nameEn}`,
               timestamp: new Date(),
             }]);
-            speak(lang === 'ar' ? 'ما شاء الله، أتممت السورة' : 'MashaAllah');
+            speak(lang === 'ar' ? 'راجع السورة مع معلمك' : 'MashaAllah');
           }
         }
 
@@ -490,14 +503,14 @@ const RecitationPage = () => {
         else if (
           repeatLowAccuracyRef.current &&
           data.status === 'correct' &&
-          (data.accuracy ?? 0) >= 40 &&
-          (data.accuracy ?? 0) < 85
+          (estimate ?? 0) >= 40 &&
+          (estimate ?? 0) < 85
         ) {
           const vNum = ctx.verseNum;
           const prevCount = verseRepeatCountRef.current[vNum] ?? 0;
           const nextCount = prevCount + 1;
           verseRepeatCountRef.current[vNum] = nextCount;
-          const acc = data.accuracy ?? 0;
+          const acc = estimate ?? 0;
 
           if (nextCount < 3) {
             // Suggest repetition — stay on same verse, reset per-verse buffers
@@ -505,11 +518,11 @@ const RecitationPage = () => {
               id: ++msgIdRef.current,
               type: 'system',
               text: lang === 'ar'
-                ? `🔁 الدقة ${acc}% — تحت 85%. كرّر الآية ${vNum} مرة أخرى للإتقان (محاولة ${nextCount}/3).`
-                : `🔁 Accuracy ${acc}% — below 85%. Repeat verse ${vNum} for mastery (attempt ${nextCount}/3).`,
+                ? `🔁 الدقة ${acc}% — تحت 85%. كرّر الآية ${vNum} مرة أخرى للمراجعة (محاولة ${nextCount}/3).`
+                : `🔁 Accuracy ${acc}% — below 85%. Repeat verse ${vNum} for review (attempt ${nextCount}/3).`,
               timestamp: new Date(),
             }]);
-            speak(lang === 'ar' ? 'كرّر الآية مرة أخرى للإتقان' : 'Repeat the verse for mastery');
+            speak(lang === 'ar' ? 'راجع الآية مع معلمك وأعد المحاولة' : 'Review the verse with your teacher and try again');
             // Reset per-verse buffers so the next attempt is captured fresh
             lastProcessedRef.current = '';
             lastUserTextRef.current = '';
@@ -532,12 +545,15 @@ const RecitationPage = () => {
     } catch (err: any) {
       console.error('Live correction error:', err);
     } finally {
-      setIsProcessing(false);
-      isProcessingRef.current = false;
+      if (generation === correctionGeneration.current) {
+        setIsProcessing(false);
+        isProcessingRef.current = false;
+      }
     }
-  }, [speak]);
+  }, [speak, lang]);
 
   const startLiveListening = useCallback(() => {
+    if (!checkMicConsent()) return;
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
       toast({ title: lang === 'ar' ? 'غير مدعوم' : 'Not supported', description: lang === 'ar' ? 'استخدم Chrome' : 'Use Chrome', variant: 'destructive' });
@@ -567,7 +583,17 @@ const RecitationPage = () => {
         });
     }
 
+    // Retire any previous microphone object before allocating another.
+    isLiveListeningRef.current = false;
+    const previousRecognition = liveRecognitionRef.current;
+    liveRecognitionRef.current = null;
+    try { previousRecognition?.abort?.(); } catch {}
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    completedVerseKeys.current.clear();
     // Reset state for new session
+    ++correctionGeneration.current;
+    setIsProcessing(false);
+    isProcessingRef.current = false;
     setLiveMessages([]);
     setLiveAccuracy(null);
     setVersesCompleted(0);
@@ -613,6 +639,7 @@ const RecitationPage = () => {
     recognition.interimResults = true;
 
     recognition.onresult = (event: any) => {
+      if (liveRecognitionRef.current !== recognition || !isLiveListeningRef.current) return;
       // Robust: iterate ALL results and skip ones we've already finalized.
       // Also dedupe by normalized text content (some browsers re-emit identical
       // finals across restarts). This eliminates the duplicated/garbled text.
@@ -668,6 +695,7 @@ const RecitationPage = () => {
     };
 
     recognition.onerror = (e: any) => {
+      if (liveRecognitionRef.current !== recognition || !isLiveListeningRef.current) return;
       if (e.error !== 'no-speech' && e.error !== 'aborted') {
         setLiveMessages(prev => [...prev, {
           id: ++msgIdRef.current,
@@ -681,7 +709,7 @@ const RecitationPage = () => {
     recognition.onend = () => {
       // Auto-restart if still meant to be listening. Reset the per-session
       // index dedupe because the new session restarts indices from 0.
-      if (isLiveListeningRef.current) {
+      if (liveRecognitionRef.current === recognition && isLiveListeningRef.current) {
         finalizedIndicesRef.current = new Set();
         try { recognition.start(); } catch {}
       }
@@ -697,6 +725,9 @@ const RecitationPage = () => {
         description: lang === 'ar' ? 'اقرأ بصوت واضح' : 'Read clearly',
       });
     } catch (err) {
+      isLiveListeningRef.current = false;
+      liveRecognitionRef.current = null;
+      setIsLiveListening(false);
       toast({
         title: lang === 'ar' ? '⚠️ تعذّر بدء التسميع' : '⚠️ Could not start',
         description: lang === 'ar' ? 'حاول مرة أخرى' : 'Please try again',
@@ -706,6 +737,9 @@ const RecitationPage = () => {
   }, [selectedSurah, selectedVerse, verses, lang, toast, sendLiveCorrection]);
 
   const stopLiveListening = useCallback(() => {
+    ++correctionGeneration.current;
+    setIsProcessing(false);
+    isProcessingRef.current = false;
     isLiveListeningRef.current = false;
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
@@ -724,7 +758,7 @@ const RecitationPage = () => {
     const durationMin = sessionStartRef.current
       ? Math.max(1, Math.round((Date.now() - sessionStartRef.current) / 60000))
       : 1;
-    const points = completed * 10 + Math.round(avgAccuracy / 10);
+    const points = completed * 10;
 
     if (!sessionSavedRef.current && (completed > 0 || accuracyCountRef.current > 0)) {
       sessionSavedRef.current = true;
@@ -735,7 +769,7 @@ const RecitationPage = () => {
         versesCount: completed,
         durationMinutes: durationMin,
         pointsEarned: points,
-        notes: `Avg accuracy: ${avgAccuracy}%`,
+        notes: `Text match estimate (not Tajweed or mastery): ${avgAccuracy}%`,
       }).then((res) => {
         if (res.queued) {
           toast({
@@ -750,8 +784,8 @@ const RecitationPage = () => {
       id: ++msgIdRef.current,
       type: 'system',
       text: lang === 'ar'
-        ? `✅ انتهى التسميع - ${completed} آية مكتملة - دقة ${avgAccuracy}%`
-        : `✅ Session ended - ${completed} verses completed - ${avgAccuracy}% accuracy`,
+        ? `✅ انتهى التسميع - ${completed} آية مطابقة للنص - تقدير النص ${avgAccuracy}%`
+        : `✅ Session ended - ${completed} text-matched verses - ${avgAccuracy}% text estimate`,
       timestamp: new Date(),
     }]);
 
@@ -776,6 +810,7 @@ const RecitationPage = () => {
 
   // Quick reset: clear chat and state, keep listening if active
   const resetLiveSession = useCallback(() => {
+    ++correctionGeneration.current;
     // Cancel pending debounce + speech
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
@@ -826,6 +861,7 @@ const RecitationPage = () => {
 
   // HARD restart: stop any auto-restart loop, clear everything, optionally restart fresh
   const hardRestartLive = useCallback(() => {
+    ++correctionGeneration.current;
     // 1. Tell auto-restart loop to die
     isLiveListeningRef.current = false;
     setIsLiveListening(false);
@@ -894,6 +930,9 @@ const RecitationPage = () => {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      ++correctionGeneration.current;
+      ++verseFetchSeq.current;
+      ++analysisGeneration.current;
       isLiveListeningRef.current = false;
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       try { liveRecognitionRef.current?.stop(); } catch {}
@@ -904,6 +943,14 @@ const RecitationPage = () => {
 
   // === EXISTING FUNCTIONS ===
   const startRecording = () => {
+    if (!checkMicConsent()) return;
+    finalizedText.current = '';
+    recordingTarget.current = mode === 'auto-detect' ? 'auto-detect' : [selectedSurah, selectedVerse, verses.find(v => v.number === selectedVerse)?.text].join(':');
+    ++analysisGeneration.current;
+    setIsAnalyzing(false);
+    const previous = recognitionRef.current;
+    recognitionRef.current = null;
+    try { previous?.abort(); } catch {}
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
       toast({ title: lang === 'ar' ? 'غير مدعوم' : 'Not supported', description: lang === 'ar' ? 'استخدم Chrome' : 'Use Chrome', variant: 'destructive' });
@@ -928,11 +975,11 @@ const RecitationPage = () => {
     recognition.continuous = true;
     recognition.interimResults = true;
 
-    // Per-session dedupe of finalized indices + content keys
+    // Per-session dedupe of finalized indices (not text: legitimate repeated words must remain)
     const localFinalized = new Set<number>();
-    const localSeenKeys = new Set<string>();
     let finalTranscript = '';
     recognition.onresult = (event: any) => {
+      if (recognitionRef.current !== recognition) return;
       let interim = '';
       for (let i = 0; i < event.results.length; i++) {
         const res = event.results[i];
@@ -941,12 +988,6 @@ const RecitationPage = () => {
           if (localFinalized.has(i)) continue;
           const trimmed = text.trim();
           if (!trimmed) continue;
-          const key = trimmed.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/\s+/g, ' ').toLowerCase();
-          if (localSeenKeys.has(key)) {
-            localFinalized.add(i);
-            continue;
-          }
-          localSeenKeys.add(key);
           localFinalized.add(i);
           finalTranscript += trimmed + ' ';
         } else if (i >= event.resultIndex) {
@@ -958,6 +999,10 @@ const RecitationPage = () => {
     };
 
     recognition.onerror = (e: any) => {
+      if (recognitionRef.current !== recognition) return;
+      finalTranscript = '';
+      finalizedText.current = '';
+      setTranscript('');
       setIsRecording(false);
       if (e?.error && e.error !== 'no-speech' && e.error !== 'aborted') {
         toast({
@@ -968,10 +1013,11 @@ const RecitationPage = () => {
       }
     };
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
       setIsRecording(false);
-      if (finalTranscript.trim()) setTranscript(finalTranscript.trim());
+      finalizedText.current = finalTranscript.trim();
+      setTranscript(finalizedText.current);
       localFinalized.clear();
-      localSeenKeys.clear();
     };
 
     recognitionRef.current = recognition;
@@ -1004,39 +1050,42 @@ const RecitationPage = () => {
   };
 
   const autoDetectVerse = async () => {
-    if (!transcript.trim()) return;
+    if (!finalizedText.current || finalizedText.current !== transcript.trim() || isRecording) {
+      toast({ title: lang === 'ar' ? 'انتظر النص النهائي أو أعد التسجيل' : 'Wait for the final transcript or record again' });
+      return;
+    }
+    const generation = ++analysisGeneration.current;
     setIsAnalyzing(true);
     try {
       const { data, error } = await supabase.functions.invoke('detect-verse', {
         body: { userText: transcript.trim() },
       });
       if (error) throw error;
-      setDetectedVerses(data.detected || []);
-      setDetectionFeedback(data.feedback || '');
+      if (generation !== analysisGeneration.current) return;
+      setDetectedVerses(Array.isArray(data?.detected) ? data.detected.flatMap((v: DetectedVerse) => {
+        const surah = surahs.find(s => s.id === v.surahNumber);
+        if (!surah || !Number.isInteger(v.verseNumber) || v.verseNumber < 1 || v.verseNumber > surah.versesCount) return [];
+        return [{ ...v, surahName: lang === 'ar' ? surah.name : surah.nameEn, verseText: '', confidence: 0 }];
+      }) : []);
+      setDetectionFeedback(lang === 'ar' ? 'المرجع المقترح غير مؤكد.' : 'Suggested references are unverified.');
     } catch (err: any) {
-      toast({ title: lang === 'ar' ? 'خطأ' : 'Error', description: err.message, variant: 'destructive' });
+      if (generation === analysisGeneration.current) toast({ title: lang === 'ar' ? 'خطأ' : 'Error', description: err.message, variant: 'destructive' });
     } finally {
-      setIsAnalyzing(false);
+      if (generation === analysisGeneration.current) setIsAnalyzing(false);
     }
   };
 
-  const analyzeRecitation = async () => {
-    if (!transcript.trim() || !selectedSurah) return;
+  const analyzeRecitation = () => {
+    if (!selectedSurah || isRecording) return;
     const verse = verses.find(v => v.number === selectedVerse);
     if (!verse) return;
     const surah = surahs.find(s => s.id === selectedSurah);
-    setIsAnalyzing(true);
-    try {
-      const { data, error } = await supabase.functions.invoke('analyze-recitation', {
-        body: { userText: transcript.trim(), correctText: verse.text, surahName: surah?.name || '', verseNumber: selectedVerse },
-      });
-      if (error) throw error;
-      setResult(data as AnalysisResult);
-    } catch (err: any) {
-      toast({ title: lang === 'ar' ? 'خطأ' : 'Error', description: err.message, variant: 'destructive' });
-    } finally {
-      setIsAnalyzing(false);
+    // Never evaluate provisional ASR or send this selected-verse review to a generative provider.
+    if (recordingTarget.current !== [selectedSurah, selectedVerse, verse.text].join(':') || !finalizedText.current || finalizedText.current !== transcript.trim()) {
+      toast({ title: lang === 'ar' ? 'انتظر النص النهائي أو أعد التسجيل' : 'Wait for the final transcript or record again' });
+      return;
     }
+    setResult({ review: reviewSelectedVerse(finalizedText.current, verse.text), surahName: surah ? (lang === 'ar' ? surah.name : surah.nameEn) : '', verseNumber: selectedVerse });
   };
 
   const getBlindWords = () => {
@@ -1053,30 +1102,17 @@ const RecitationPage = () => {
     });
   };
 
-  const mistakeTypeLabel = (type: string) => {
-    const labels: Record<string, { ar: string; en: string }> = {
-      pronunciation: { ar: '🗣️ نطق', en: 'Pronunciation' },
-      missing_word: { ar: '⬜ كلمة ناقصة', en: 'Missing Word' },
-      extra_word: { ar: '➕ كلمة زائدة', en: 'Extra Word' },
-      tajweed: { ar: '📖 تجويد', en: 'Tajweed' },
-      order: { ar: '🔄 ترتيب', en: 'Order' },
-    };
-    return labels[type]?.[lang] || type;
-  };
-
-  const mistakeColor = (type: string) => {
-    switch (type) {
-      case 'pronunciation': return 'bg-destructive/10 text-destructive';
-      case 'tajweed': return 'bg-accent/20 text-accent-foreground';
-      case 'missing_word': return 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300';
-      case 'extra_word': return 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300';
-      default: return 'bg-muted text-muted-foreground';
-    }
-  };
-
   const needsSurahSelection = mode === 'correct' || mode === 'blind' || mode === 'practice' || mode === 'live-listen';
 
   const resetAll = () => {
+    finalizedText.current = '';
+    recordingTarget.current = '';
+    ++analysisGeneration.current;
+    setIsAnalyzing(false);
+    const previous = recognitionRef.current;
+    recognitionRef.current = null;
+    try { previous?.abort(); } catch {}
+    setIsRecording(false);
     setResult(null);
     setTranscript('');
     setDetectedVerses([]);
@@ -1105,7 +1141,19 @@ const RecitationPage = () => {
 
   return (
     <div className="pb-24 px-4 pt-6 max-w-lg mx-auto space-y-4">
-      <PageHeader title={lang === 'ar' ? '🎤 تصحيح التلاوة' : '🎤 Recitation'} />
+      <PageHeader title={lang === 'ar' ? '🎤 التسميع والمراجعة' : '🎤 Recitation Practice'} />
+      <p role="note" className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+        {lang === 'ar'
+          ? 'نسخة تجريبية: المساعد يقارن النص المستخرج من الصوت، ولا يقيس مخارج الحروف أو التجويد قياساً صوتياً موثوقاً. قد يخطئ في التعرف أو الاقتراحات. راجع النص مع معلم مؤهل، ولا تعتبر النتيجة اعتماداً لإتقان التلاوة.'
+          : 'Experimental assistant: compares speech-to-text transcripts, not reliably validated pronunciation or Tajweed. It may misrecognize words or offer incorrect suggestions. Review with a qualified teacher; results do not certify recitation mastery.'}
+      </p>
+
+      <label className="block bg-card border rounded-xl p-3 text-sm leading-relaxed">
+        <input type="checkbox" className="me-2" checked={micConsent}
+          disabled={isRecording || isLiveListening || calibrating}
+          onChange={e => { micConsentRef.current = e.target.checked; setMicConsent(e.target.checked); }} />
+        {lang === 'ar' ? 'أوافق على استخدام الميكروفون: قد تعالج خدمة التعرف التابعة للمتصفح الصوت خارج الجهاز، وقد يُرسل النص المستخرج لخدمات التحليل في التسميع المباشر والتعرف على الآية. لا يُستخدم صوت طفل دون موافقة ولي الأمر وإشرافه. المراجعة الكتابية لآية محددة تتم على الجهاز بعد التعرف.' : 'I agree to microphone use. Browser speech recognition may process audio remotely; live practice and verse detection may send transcripts to analysis services. Children require guardian consent and supervision. Selected-verse text comparison runs locally after recognition.'}
+      </label>
 
       {/* === STICKY TOP ACTION BAR — always-visible Start/Stop button === */}
       {(() => {
@@ -1170,7 +1218,7 @@ const RecitationPage = () => {
               {surahs.map(s => (
                 <button
                   key={s.id}
-                  onClick={() => { setSelectedSurah(s.id); setSelectedVerse(1); setShowSurahPicker(false); resetAll(); setLiveMessages([]); fetchVerses(s.id); }}
+                  onClick={() => { if (isLiveListeningRef.current) stopLiveListening(); setSelectedSurah(s.id); setSelectedVerse(1); setShowSurahPicker(false); resetAll(); setLiveMessages([]); fetchVerses(s.id); }}
                   className={`w-full text-start px-3 py-2 rounded-lg text-sm transition-colors ${
                     selectedSurah === s.id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-foreground'
                   }`}
@@ -1192,7 +1240,7 @@ const RecitationPage = () => {
             {verses.map(v => (
               <button
                 key={v.number}
-                onClick={() => { setSelectedVerse(v.number); resetAll(); setLiveMessages([]); }}
+                onClick={() => { if (isLiveListeningRef.current) stopLiveListening(); setSelectedVerse(v.number); resetAll(); setLiveMessages([]); }}
                 className={`w-9 h-9 rounded-lg text-xs font-bold transition-all ${
                   selectedVerse === v.number ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
                 }`}
@@ -1251,11 +1299,11 @@ const RecitationPage = () => {
               liveAccuracy >= 50 ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300' :
               'bg-destructive/10 text-destructive'
             }`}>
-              <p className="text-[10px] opacity-80">{lang === 'ar' ? 'الدقة' : 'Accuracy'}</p>
+              <p className="text-[10px] opacity-80">{lang === 'ar' ? 'تقدير النص' : 'Text estimate'}</p>
               <p className="text-lg font-bold">{liveAccuracy !== null ? `${liveAccuracy}%` : '—'}</p>
             </div>
             <div className="rounded-xl p-2.5 text-center bg-primary/10 text-primary">
-              <p className="text-[10px] opacity-80">{lang === 'ar' ? 'آيات مكتملة' : 'Completed'}</p>
+              <p className="text-[10px] opacity-80">{lang === 'ar' ? 'آيات طابقت النص' : 'Text matched'}</p>
               <p className="text-lg font-bold">{versesCompleted}</p>
             </div>
             <button
@@ -1547,9 +1595,9 @@ const RecitationPage = () => {
           <div className="bg-muted/50 rounded-xl p-3 text-xs text-muted-foreground space-y-1">
             <p>💡 {lang === 'ar' ? 'نصائح:' : 'Tips:'}</p>
             <p>• {lang === 'ar' ? 'تحدث بوضوح وبصوت مسموع' : 'Speak clearly and audibly'}</p>
-            <p>• {lang === 'ar' ? 'الشيخ AI سيصحح لك فوراً لو غلطت' : 'AI will correct you instantly'}</p>
-            <p>• {lang === 'ar' ? 'لو نسيت، سيذكرك بالكلمة التالية' : 'If you forget, it will remind you'}</p>
-            <p>• {lang === 'ar' ? 'فعّل الصوت ليقرأ لك التصحيح' : 'Enable voice for spoken corrections'}</p>
+            <p>• {lang === 'ar' ? 'المساعد يقترح مراجعة النص، وقد يخطئ' : 'The assistant offers text suggestions and may be wrong'}</p>
+            <p>• {lang === 'ar' ? 'راجع الموضع مع معلمك عند التوقف' : 'If you are unsure, review the passage with your teacher'}</p>
+            <p>• {lang === 'ar' ? 'الصوت للتنبيهات العامة فقط' : 'Voice is for general prompts only'}</p>
           </div>
         </div>
       )}
@@ -1584,17 +1632,17 @@ const RecitationPage = () => {
             <div className="space-y-3 animate-fade-in text-start">
               <h3 className="font-semibold text-foreground flex items-center gap-2">
                 <CheckCircle size={16} className="text-primary" />
-                {lang === 'ar' ? 'الآيات المكتشفة' : 'Detected Verses'}
+                {lang === 'ar' ? 'المراجع المحتملة' : 'Possible references'}
               </h3>
               {detectedVerses.map((v, i) => (
                 <div key={i} className="p-3 bg-primary/5 rounded-xl border border-primary/20">
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-bold text-primary font-arabic text-sm">{v.surahName} - آية {v.verseNumber}</span>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${v.confidence >= 80 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300'}`}>
-                      {v.confidence}%
+                      {lang === 'ar' ? 'غير مؤكد' : 'Unverified'}
                     </span>
                   </div>
-                  <p className="font-quran text-base leading-[2] text-foreground" dir="rtl">{v.verseText}</p>
+                  <p className="text-xs text-muted-foreground">{lang === 'ar' ? 'مرجع محتمل؛ تحقق منه في المصحف مع معلمك.' : 'Possible reference only; verify in the Mushaf with your teacher.'}</p>
                 </div>
               ))}
               {detectionFeedback && (
@@ -1740,7 +1788,7 @@ const RecitationPage = () => {
 
       {/* === RESULTS (shared for correct/blind/practice) === */}
       {result && (
-        <ResultsPanel result={result} lang={lang} mistakeTypeLabel={mistakeTypeLabel} mistakeColor={mistakeColor} onReset={resetAll} />
+        <ResultsPanel result={result} lang={lang} onReset={resetAll} />
       )}
 
       {/* === END-OF-SESSION INTERACTIVE SUMMARY === */}
@@ -1770,6 +1818,10 @@ const RecitationPage = () => {
                 // Sync the live context if mid-session
                 const prev = verses.find(v => v.number === selectedVerse - 1);
                 if (prev && liveContextRef.current.surahId) {
+                  ++correctionGeneration.current;
+                  if (debounceTimerRef.current) { clearTimeout(debounceTimerRef.current); debounceTimerRef.current = null; }
+                  setIsProcessing(false);
+                  isProcessingRef.current = false;
                   liveContextRef.current = {
                     ...liveContextRef.current,
                     verseNum: prev.number,
@@ -1786,6 +1838,10 @@ const RecitationPage = () => {
                 setSelectedVerse(v => v + 1);
                 const next = verses.find(v => v.number === selectedVerse + 1);
                 if (next && liveContextRef.current.surahId) {
+                  ++correctionGeneration.current;
+                  if (debounceTimerRef.current) { clearTimeout(debounceTimerRef.current); debounceTimerRef.current = null; }
+                  setIsProcessing(false);
+                  isProcessingRef.current = false;
                   liveContextRef.current = {
                     ...liveContextRef.current,
                     verseNum: next.number,
@@ -1827,80 +1883,28 @@ const RecordButton = ({ isRecording, isAnalyzing, lang, onStart, onStop }: {
   </div>
 );
 
-const ResultsPanel = ({ result, lang, mistakeTypeLabel, mistakeColor, onReset }: {
-  result: AnalysisResult; lang: string;
-  mistakeTypeLabel: (t: string) => string; mistakeColor: (t: string) => string;
-  onReset: () => void;
-}) => (
-  <div className="space-y-4 animate-fade-in">
-    <div className="bg-card rounded-2xl p-6 shadow-islamic text-center">
-      <div className={`w-24 h-24 rounded-full mx-auto flex items-center justify-center text-3xl font-bold mb-3 ${
-        result.accuracy >= 80 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' :
-        result.accuracy >= 50 ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' :
-        'bg-destructive/10 text-destructive'
-      }`}>
-        {result.accuracy}%
-      </div>
-      <p className="font-semibold text-foreground">{lang === 'ar' ? 'نسبة الدقة' : 'Accuracy'}</p>
-      <p className="text-sm text-muted-foreground mt-1">{result.overallFeedback}</p>
-    </div>
-
-    {result.mistakes?.length > 0 && (
-      <div className="bg-card rounded-xl p-4 shadow-islamic">
-        <h3 className="font-semibold text-foreground mb-3 flex items-center gap-2">
-          <AlertTriangle size={16} className="text-accent" />
-          {lang === 'ar' ? 'الأخطاء المكتشفة' : 'Mistakes'} ({result.mistakes.length})
-        </h3>
-        <div className="space-y-3">
-          {result.mistakes.map((m, i) => (
-            <div key={i} className="p-3 bg-muted/50 rounded-lg">
-              <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${mistakeColor(m.type)}`}>
-                {mistakeTypeLabel(m.type)}
-              </span>
-              <div className="flex items-center gap-2 text-sm mt-2">
-                <span className="text-destructive line-through font-quran">{m.word}</span>
-                <span className="text-muted-foreground">→</span>
-                <span className="text-primary font-bold font-quran">{m.correction}</span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1 bg-background/50 p-2 rounded">{m.explanation}</p>
-            </div>
-          ))}
-        </div>
+const ResultsPanel = ({ result, lang, onReset }: { result: AnalysisResult; lang: string; onReset: () => void }) => {
+  const ar = lang === 'ar';
+  const { review } = result;
+  return <section className="bg-card rounded-2xl p-4 shadow-islamic space-y-4">
+    <h3 className="font-bold">{ar ? 'مراجعة النص للآية' : 'Selected verse text review'} – {result.surahName} {result.verseNumber}</h3>
+    <p role="status" className="text-sm">
+      {review.status === 'review_required'
+        ? (ar ? 'تعذّر تحديد الفروق بثقة. أعد التسجيل أو راجع المعلم؛ لا تُعرض درجة.' : 'Differences cannot be located reliably. Record again or consult a teacher; no score is shown.')
+        : review.status === 'match'
+        ? (ar ? 'تطابق الكلمات بعد تجاهل علامات التشكيل، لا يعني إتقان التلاوة.' : 'Words match after ignoring vowel annotations; this does not certify recitation.')
+        : (ar ? 'فروق محتملة في النص المستخرج من الصوت، وليست أخطاء تلاوة مؤكدة.' : 'Possible transcript differences, not confirmed recitation mistakes.')}
+    </p>
+    {review.status !== 'review_required' && review.differences.map((d, i) =>
+      <div key={i} className="border rounded-lg p-3 space-y-2 text-sm">
+        <p className="font-medium">{d.kind === 'missing_word' ? (ar ? 'كلمة لم تظهر في النص المستخرج' : 'Word absent from transcript') : d.kind === 'extra_word' ? (ar ? 'كلمة إضافية في النص المستخرج' : 'Extra transcript word') : (ar ? 'اختلاف بين النصين' : 'Word differs')}</p>
+        {d.source && <p>{ar ? 'من النص المرجعي' : 'From source text'} ({(d.sourceIndex ?? 0) + 1}): <b className="font-quran">{d.source}</b></p>}
+        {d.heard && <p>{ar ? 'ما تعرّفت عليه الخدمة' : 'Recognition output'}: <b>{d.heard}</b></p>}
       </div>
     )}
-
-    {result.tajweedNotes && result.tajweedNotes.length > 0 && (
-      <div className="bg-card rounded-xl p-4 shadow-islamic">
-        <h3 className="font-semibold text-foreground mb-3">📖 {lang === 'ar' ? 'ملاحظات التجويد' : 'Tajweed Notes'}</h3>
-        <ul className="space-y-2">
-          {result.tajweedNotes.map((note, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm text-foreground">
-              <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] shrink-0 mt-0.5">{i + 1}</span>
-              {note}
-            </li>
-          ))}
-        </ul>
-      </div>
-    )}
-
-    {result.tips?.length > 0 && (
-      <div className="bg-card rounded-xl p-4 shadow-islamic">
-        <h3 className="font-semibold text-foreground mb-3">💡 {lang === 'ar' ? 'نصائح' : 'Tips'}</h3>
-        <ul className="space-y-2">
-          {result.tips.map((tip, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm text-foreground">
-              <CheckCircle size={14} className="text-primary shrink-0 mt-0.5" />
-              {tip}
-            </li>
-          ))}
-        </ul>
-      </div>
-    )}
-
-    <button onClick={onReset} className="w-full py-3 bg-muted text-foreground rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-muted/80">
-      <RotateCcw size={16} /> {lang === 'ar' ? 'إعادة التلاوة' : 'Try Again'}
-    </button>
-  </div>
-);
+    <p className="text-xs text-muted-foreground">{ar ? 'لا يقيس هذا التحليل مخارج الحروف أو التجويد أو الحفظ. راجع معلمًا مؤهلًا.' : 'This does not assess pronunciation, Tajweed or memorization. Review with a qualified teacher.'}</p>
+    <button onClick={onReset} className="w-full py-3 bg-muted text-foreground rounded-xl font-medium">{ar ? 'إعادة المحاولة' : 'Try Again'}</button>
+  </section>;
+};
 
 export default RecitationPage;

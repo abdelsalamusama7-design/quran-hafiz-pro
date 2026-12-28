@@ -1,13 +1,14 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useMemorization } from '@/hooks/useMemorization';
 import SurahCard from '@/components/SurahCard';
+import AcademyBranding from '@/components/AcademyBranding';
 import { surahs } from '@/data/surahs';
 import { useNavigate } from 'react-router-dom';
 import {
   BookOpen, Mic, GraduationCap, HelpCircle, Trophy, BookCheck, Bot, BarChart3,
   Settings, Baby, Users, Home as HomeIcon, Sparkles, EyeOff, Zap, Hand, Save,
   Search, Headphones, ChevronLeft, ScrollText, Clock, Volume2, Bell, Flame, Target,
-  Compass,
+  Compass, Video, FileText,
 } from 'lucide-react';
 
 type Service = {
@@ -32,7 +33,7 @@ const HomePage = () => {
     { icon: Clock,      ar: 'المواقيت', en: 'Prayer Times',    path: '/prayer-times' },
     { icon: Volume2,    ar: 'الأذان',  en: 'Adhan',           path: '/adhan' },
     { icon: Compass,    ar: 'القبلة', en: 'Qibla',             path: '/settings' },
-    { icon: Bot,        ar: 'الشيخ AI', en: 'AI Sheikh',       path: '/ai-tutor' },
+    { icon: Bot,        ar: 'الشيخ AI – مساعد الحفظ', en: 'AI Sheikh',       path: '/ai-tutor' },
   ];
 
   // ----- Grouped service directory -----
@@ -41,14 +42,14 @@ const HomePage = () => {
       titleAr: 'التسميع والمراجعة', titleEn: 'Recite & Review', icon: '🎙️',
       items: [
         { icon: Headphones, titleAr: 'تسميع مباشر', titleEn: 'Live Recitation',
-          descAr: 'سمّع للشيخ AI ويصحّحك آية بآية فوريًا.', descEn: 'Recite to the AI Sheikh — live verse-by-verse correction.',
+          descAr: 'سمّع للشيخ AI للمساعدة في مراجعة النص المستخرج من الصوت.', descEn: 'Practice with AI Sheikh using speech-to-text comparison.',
           path: '/recitation?mode=live-listen', tone: 'gold',
           badgeAr: '⭐ موصى به', badgeEn: '⭐ Recommended' },
         { icon: Sparkles, titleAr: 'اقرأ وأنا أتابعك', titleEn: 'Auto-Detect',
           descAr: 'ابدأ بأي آية والتطبيق يتعرّف ويتابع.', descEn: 'Start anywhere — the app auto-detects & follows.',
           path: '/recitation?mode=auto-detect', tone: 'emerald' },
         { icon: Mic, titleAr: 'تصحيح التلاوة', titleEn: 'Correct Recitation',
-          descAr: 'سجّل آية واحصل على تقييم تجويد.', descEn: 'Record one verse, get tajweed feedback.',
+          descAr: 'سجّل آية وراجع مطابقة النص؛ التجويد مع المعلم.', descEn: 'Record one verse and review its text; consult a teacher for Tajweed.',
           path: '/recitation?mode=correct', tone: 'gold' },
         { icon: Save, titleAr: 'سجّل وراجع نفسك', titleEn: 'Record & Self-Review',
           descAr: 'سجّل صوتك وراجع حفظك بنفسك.', descEn: 'Record yourself, self-review.',
@@ -88,7 +89,7 @@ const HomePage = () => {
         { icon: HelpCircle, titleAr: 'اختبار الحفظ', titleEn: 'Quiz',
           descAr: 'أسئلة سريعة لقياس الإتقان.', descEn: 'Quick mastery quizzes.',
           path: '/quiz', tone: 'emerald' },
-        { icon: Bot, titleAr: 'الشيخ AI', titleEn: 'AI Sheikh',
+        { icon: Bot, titleAr: 'الشيخ AI – مساعد الحفظ', titleEn: 'AI Sheikh',
           descAr: 'اسأل المعلّم الذكي بأي وقت.', descEn: 'Ask the smart tutor anytime.',
           path: '/ai-tutor', tone: 'gold' },
       ],
@@ -123,28 +124,28 @@ const HomePage = () => {
   return (
     <div
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      className="relative isolate min-h-screen bg-emerald-950 text-white pb-32 overflow-x-hidden"
+      className="relative isolate min-h-screen bg-background text-foreground pb-32 overflow-x-hidden"
       style={{ fontFamily: 'Cairo, system-ui, sans-serif' }}
     >
       {/* Decorative gradient backdrop */}
       <div className="absolute inset-x-0 top-0 h-[360px] overflow-hidden pointer-events-none -z-10">
-        <div className="absolute -top-24 -right-16 w-60 h-60 bg-amber-400/10 rounded-full blur-2xl" />
-        <div className="absolute -top-16 -left-16 w-60 h-60 bg-emerald-400/10 rounded-full blur-2xl" />
+        <div className="absolute -top-24 -right-16 w-60 h-60 bg-accent/10 rounded-full blur-2xl" />
+        <div className="absolute -top-16 -left-16 w-60 h-60 bg-secondary rounded-full blur-2xl" />
       </div>
 
       <div className="relative mx-auto max-w-md sm:max-w-2xl lg:max-w-5xl px-4 sm:px-6 lg:px-8">
         {/* ============== HEADER ============== */}
-        <header className="pt-5 pb-3 flex items-center justify-between">
+        <header className="pt-5 pb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-amber-400/20 border border-amber-400/40 flex items-center justify-center">
-              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 to-amber-200 shadow-inner" />
+            <div className="w-10 h-10 rounded-full bg-secondary border border-primary/40 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-primary to-primary/50 shadow-inner" />
             </div>
             <div className="leading-tight">
-              <p className="text-[11px] text-emerald-300/80">
+              <p className="text-sm text-muted-foreground">
                 {lang === 'ar' ? 'السلام عليكم' : 'As-salāmu ʿalaykum'}
               </p>
               <h1
-                className="text-sm font-bold text-amber-100"
+                className="text-base font-bold text-foreground"
                 style={{ fontFamily: 'Amiri, serif' }}
               >
                 {lang === 'ar' ? 'في رحاب القرآن' : 'In the company of the Quran'}
@@ -155,29 +156,57 @@ const HomePage = () => {
             <button
               onClick={() => navigate('/search')}
               aria-label={lang === 'ar' ? 'بحث' : 'Search'}
-              className="w-10 h-10 rounded-xl bg-emerald-900/60 border border-emerald-800 flex items-center justify-center text-amber-300 hover:bg-emerald-800/60 transition-colors"
+              className="w-12 h-12 rounded-xl bg-secondary border border-border flex items-center justify-center text-primary hover:bg-muted transition-colors"
             >
               <Search className="w-5 h-5" />
             </button>
             <button
               onClick={() => navigate('/settings')}
               aria-label={lang === 'ar' ? 'إشعارات' : 'Notifications'}
-              className="w-10 h-10 rounded-xl bg-emerald-900/60 border border-emerald-800 flex items-center justify-center text-amber-300 hover:bg-emerald-800/60 transition-colors"
+              className="w-12 h-12 rounded-xl bg-secondary border border-border flex items-center justify-center text-primary hover:bg-muted transition-colors"
             >
               <Bell className="w-5 h-5" />
             </button>
           </div>
         </header>
 
+        <section className="mt-1 flex items-center gap-3 rounded-xl border border-border bg-card p-2">
+          <img src="/madina-academy.jpg" width={629} height={625} className="w-20 h-20 shrink-0 rounded-lg bg-white object-contain" alt={lang === 'ar' ? 'شعار أكاديمية المدينة المنورة' : 'Al-Madina Academy logo'} />
+          <div className="min-w-0"><p className="text-base font-bold text-foreground">{lang === 'ar' ? 'أكاديمية المدينة المنورة' : 'Al-Madina Al-Munawwara Academy'}</p><p className="text-sm leading-relaxed text-muted-foreground">{lang === 'ar' ? 'لتحفيظ القرآن الكريم للأطفال والنساء' : 'Quran memorization for children and women'}</p></div>
+        </section>
+        {/* Official, free library – discoverable from the first screen. */}
+        <section className="mt-3 rounded-3xl border border-border bg-gradient-to-br from-card to-secondary p-4 shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-lg text-foreground">{lang === 'ar' ? 'المكتبة الإسلامية المجانية' : 'Free Islamic library'}</h2>
+            <span className="rounded-full bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">{lang === 'ar' ? 'مجاني دائمًا' : 'Always free'}</span>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-foreground">{lang === 'ar' ? 'مواد دار الإسلام وموسوعتي القرآن والحديث متاحة للجميع دون اشتراك، مع المصدر الأصلي لكل مادة.' : 'Original content from IslamHouse, QuranEnc and HadeethEnc is free for everyone, without subscription.'}</p>
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {[
+              {id:'quran',ar:'القرآن والتفسير',en:'Quran & tafsir',icon:BookOpen},
+              {id:'hadith',ar:'الأحاديث وشروحها',en:'Hadith & explanations',icon:ScrollText},
+              {id:'books',ar:'الكتب',en:'Books',icon:BookCheck},
+              {id:'articles',ar:'المقالات',en:'Articles',icon:FileText},
+              {id:'audios',ar:'الصوتيات',en:'Audio',icon:Headphones},
+              {id:'videos',ar:'المرئيات',en:'Videos',icon:Video},
+            ].map(({ id, ar, en, icon: Icon }) => (
+              <button key={id} onClick={() => navigate('/islamic-library?section='+id)} className="flex items-center gap-2 rounded-xl border border-border bg-card min-h-14 p-3 text-start text-base font-semibold text-foreground hover:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+                <Icon size={18} className="shrink-0 text-primary"/>{lang === 'ar' ? ar : en}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => navigate('/islamic-library')} className="mt-3 w-full rounded-xl bg-primary py-2.5 text-base font-bold text-primary-foreground">{lang === 'ar' ? 'استكشف كل أقسام المكتبة' : 'Explore all library sections'}</button>
+        </section>
+
         {/* ============== HERO PROGRESS CARD ============== */}
         <section className="mt-3">
-          <div className="relative rounded-3xl overflow-hidden border border-emerald-700/50 bg-gradient-to-br from-emerald-800 to-emerald-900 p-5 sm:p-6 shadow-2xl shadow-emerald-950/60">
-            <div className="absolute -left-12 -top-12 w-40 h-40 bg-amber-400/10 rounded-full blur-2xl pointer-events-none" />
-            <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-emerald-400/10 rounded-full blur-2xl pointer-events-none" />
+          <div className="relative rounded-3xl overflow-hidden border border-border bg-gradient-to-br from-card to-secondary p-5 sm:p-6 shadow-2xl shadow-black/5">
+            <div className="absolute -left-12 -top-12 w-40 h-40 bg-accent/10 rounded-full blur-2xl pointer-events-none" />
+            <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-secondary rounded-full blur-2xl pointer-events-none" />
 
             <div className="relative z-10 flex items-end justify-between gap-4">
               <div className="space-y-2 min-w-0">
-                <span className="inline-block px-2.5 py-1 bg-amber-400/20 text-amber-300 text-[10px] font-bold rounded-md tracking-wider">
+                <span className="inline-block px-2.5 py-1 bg-secondary text-primary text-xs font-bold rounded-md tracking-wider">
                   {lang === 'ar' ? '✦ ورد اليوم' : '✦ Today\'s wird'}
                 </span>
                 <h2
@@ -186,13 +215,13 @@ const HomePage = () => {
                 >
                   {lang === 'ar' ? 'تابع رحلتك' : 'Continue your journey'}
                   <br />
-                  <span className="text-amber-300 text-lg sm:text-xl">
+                  <span className="text-primary text-lg sm:text-xl">
                     {totalMemorized > 0
                       ? (lang === 'ar' ? `${totalMemorized} آية محفوظة` : `${totalMemorized} verses memorized`)
                       : (lang === 'ar' ? 'ابدأ أول آية الآن' : 'Start your first verse')}
                   </span>
                 </h2>
-                <p className="text-xs text-emerald-200/80">
+                <p className="text-sm text-muted-foreground">
                   {lang === 'ar'
                     ? `سلسلة متتابعة: ${streak} يوم`
                     : `Current streak: ${streak} days`}
@@ -202,19 +231,19 @@ const HomePage = () => {
               {/* Progress ring */}
               <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 80 80">
-                  <circle cx="40" cy="40" r="34" stroke="currentColor" strokeWidth="5" fill="transparent" className="text-emerald-950/60" />
+                  <circle cx="40" cy="40" r="34" stroke="currentColor" strokeWidth="5" fill="transparent" className="text-border" />
                   <circle
                     cx="40" cy="40" r="34"
                     stroke="currentColor" strokeWidth="5" fill="transparent"
                     strokeDasharray={2 * Math.PI * 34}
                     strokeDashoffset={(1 - Math.min(streak, 30) / 30) * 2 * Math.PI * 34}
                     strokeLinecap="round"
-                    className="text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]"
+                    className="text-primary drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]"
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <Flame className="w-4 h-4 text-amber-300" />
-                  <span className="text-sm font-bold text-amber-100 tabular-nums">{streak}</span>
+                  <Flame className="w-4 h-4 text-primary" />
+                  <span className="text-base font-bold text-foreground tabular-nums">{streak}</span>
                 </div>
               </div>
             </div>
@@ -222,14 +251,14 @@ const HomePage = () => {
             <div className="relative z-10 mt-5 grid grid-cols-2 gap-2.5">
               <button
                 onClick={() => navigate('/manual-memorization')}
-                className="py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold text-sm transition-colors shadow-lg shadow-amber-400/20"
+                className="py-3 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-base transition-colors shadow-lg shadow-black/5"
                 style={{ fontFamily: 'Amiri, serif' }}
               >
                 {lang === 'ar' ? 'الحفظ الصامت' : 'Silent Memo'}
               </button>
               <button
                 onClick={() => navigate('/recitation?mode=live-listen')}
-                className="py-3 rounded-xl bg-emerald-700/60 hover:bg-emerald-700 text-amber-100 font-bold text-sm border border-amber-400/30 transition-colors"
+                className="py-3 rounded-xl bg-secondary hover:bg-muted text-foreground font-bold text-base border border-primary/40 transition-colors"
                 style={{ fontFamily: 'Amiri, serif' }}
               >
                 {lang === 'ar' ? 'ابدأ التسميع' : 'Start Reciting'}
@@ -247,10 +276,10 @@ const HomePage = () => {
           ].map((s, i) => {
             const I = s.icon;
             return (
-              <div key={i} className="rounded-2xl bg-emerald-900/40 border border-emerald-800/70 px-3 py-3 text-center">
-                <I className="w-4 h-4 mx-auto text-amber-300 mb-1" />
-                <p className="text-lg font-bold text-amber-100 tabular-nums">{s.value}</p>
-                <p className="text-[10px] text-emerald-300/80 mt-0.5">{s.label}</p>
+              <div key={i} className="rounded-2xl bg-card border border-border px-3 py-3 text-center">
+                <I className="w-4 h-4 mx-auto text-primary mb-1" />
+                <p className="text-lg font-bold text-foreground tabular-nums">{s.value}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{s.label}</p>
               </div>
             );
           })}
@@ -260,26 +289,26 @@ const HomePage = () => {
         <section className="mt-6">
           <div className="flex items-center justify-between mb-3">
             <h3
-              className="text-base font-bold text-amber-100 flex items-center gap-2"
+              className="text-base font-bold text-foreground flex items-center gap-2"
               style={{ fontFamily: 'Amiri, serif' }}
             >
-              <span className="text-amber-400">✦</span>
+              <span className="text-primary">✦</span>
               {lang === 'ar' ? 'وصول سريع' : 'Quick access'}
             </h3>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar snap-x">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {quickActions.map((q, i) => {
               const I = q.icon;
               return (
                 <button
                   key={i}
                   onClick={() => navigate(q.path)}
-                  className="snap-start shrink-0 flex flex-col items-center gap-2 w-[72px] active:scale-95 transition-transform"
+                  className="flex items-center gap-2 p-2 min-h-14 rounded-xl border border-border bg-card text-start active:scale-[0.98] transition-transform"
                 >
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-900/50 border border-emerald-800 hover:border-amber-400/40 flex items-center justify-center text-amber-300 shadow-lg shadow-emerald-950/40">
+                  <div className="w-11 h-11 shrink-0 rounded-xl bg-muted border border-border hover:border-primary/50 flex items-center justify-center text-primary shadow-lg shadow-black/5">
                     <I className="w-6 h-6" />
                   </div>
-                  <span className="text-[11px] font-medium text-emerald-100 text-center leading-tight">
+                  <span className="text-sm font-medium text-foreground text-start leading-tight">
                     {lang === 'ar' ? q.ar : q.en}
                   </span>
                 </button>
@@ -293,14 +322,14 @@ const HomePage = () => {
           <section key={group.titleAr} className="mt-8">
             <div className="flex items-center justify-between mb-4">
               <h3
-                className="text-lg font-bold text-amber-100 flex items-center gap-2"
+                className="text-lg font-bold text-foreground flex items-center gap-2"
                 style={{ fontFamily: 'Amiri, serif' }}
               >
-                <span className="text-amber-400">✦</span>
+                <span className="text-primary">✦</span>
                 <span>{group.icon}</span>
                 {lang === 'ar' ? group.titleAr : group.titleEn}
               </h3>
-              <span className="text-[10px] text-emerald-300/70 tabular-nums">
+              <span className="text-xs text-muted-foreground tabular-nums">
                 {group.items.length} {lang === 'ar' ? 'خدمة' : 'services'}
               </span>
             </div>
@@ -310,18 +339,18 @@ const HomePage = () => {
                 const I = s.icon;
                 const accent =
                   s.tone === 'gold'
-                    ? { iconBg: 'bg-amber-400/10', iconText: 'text-amber-300' }
-                    : { iconBg: 'bg-emerald-400/10', iconText: 'text-emerald-300' };
+                    ? { iconBg: 'bg-accent/10', iconText: 'text-primary' }
+                    : { iconBg: 'bg-secondary', iconText: 'text-primary' };
                 return (
                   <button
                     key={s.path + s.titleAr}
                     onClick={() => navigate(s.path)}
                     title={lang === 'ar' ? s.descAr : s.descEn}
                     aria-label={lang === 'ar' ? `${s.titleAr} — ${s.descAr}` : `${s.titleEn} — ${s.descEn}`}
-                    className="group relative text-start rounded-3xl p-4 bg-emerald-900/30 border border-emerald-800/60 hover:border-amber-400/40 hover:bg-emerald-900/50 active:scale-[0.98] transition-all duration-200 flex flex-col gap-3 min-h-[140px]"
+                    className="group relative text-start rounded-3xl p-4 bg-card border border-border hover:border-primary/50 hover:bg-secondary active:scale-[0.98] transition-all duration-200 flex flex-col gap-3 min-h-[156px]"
                   >
                     {s.badgeAr && (
-                      <span className="absolute top-2 end-2 px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 text-[9px] font-bold border border-amber-400/30">
+                      <span className="self-start px-2 py-0.5 rounded-full bg-muted text-primary text-xs font-bold border border-primary/40">
                         {lang === 'ar' ? s.badgeAr : s.badgeEn}
                       </span>
                     )}
@@ -330,16 +359,16 @@ const HomePage = () => {
                     </div>
                     <div className="flex-1">
                       <h4
-                        className="font-bold text-sm text-amber-50 leading-tight mb-1"
+                        className="font-bold text-base text-foreground leading-tight mb-1"
                         style={{ fontFamily: 'Amiri, serif' }}
                       >
                         {lang === 'ar' ? s.titleAr : s.titleEn}
                       </h4>
-                      <p className="text-[11px] text-emerald-200/70 leading-snug line-clamp-2">
+                      <p className="text-sm text-muted-foreground leading-snug ">
                         {lang === 'ar' ? s.descAr : s.descEn}
                       </p>
                     </div>
-                    <div className="flex items-center text-[10px] font-bold text-amber-300/80 group-hover:text-amber-300 transition-colors">
+                    <div className="flex items-center text-xs font-bold text-primary group-hover:text-primary transition-colors">
                       <span>{lang === 'ar' ? 'افتح' : 'Open'}</span>
                       <ChevronLeft className="w-3 h-3 ms-0.5 rtl:rotate-180 group-hover:-translate-x-0.5 transition-transform" />
                     </div>
@@ -354,15 +383,15 @@ const HomePage = () => {
         <section className="mt-8">
           <div className="flex items-center justify-between mb-4">
             <h3
-              className="text-lg font-bold text-amber-100 flex items-center gap-2"
+              className="text-lg font-bold text-foreground flex items-center gap-2"
               style={{ fontFamily: 'Amiri, serif' }}
             >
-              <span className="text-amber-400">✦</span>
+              <span className="text-primary">✦</span>
               {lang === 'ar' ? 'سور مشهورة' : 'Popular Surahs'}
             </h3>
             <button
               onClick={() => navigate('/quran')}
-              className="text-[11px] font-bold text-amber-300 hover:text-amber-200"
+              className="text-sm font-bold text-primary hover:text-primary"
             >
               {lang === 'ar' ? 'عرض الكل ←' : 'View all →'}
             </button>
@@ -373,6 +402,7 @@ const HomePage = () => {
             ))}
           </div>
         </section>
+        <div className="mt-8"><AcademyBranding /></div>
       </div>
     </div>
   );

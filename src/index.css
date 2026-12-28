@@ -7,7 +7,7 @@
 @layer base {
   :root {
     --quran-font-size: 18px;
-    --background: 43 38% 95%;
+    --background: 42 30% 96%;
     --foreground: 150 20% 15%;
 
     --card: 0 0% 100%;
@@ -16,14 +16,14 @@
     --popover: 0 0% 100%;
     --popover-foreground: 150 20% 15%;
 
-    --primary: 154 65% 18%;
+    --primary: 153 40% 27%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 40 35% 92%;
     --secondary-foreground: 150 20% 20%;
 
     --muted: 40 20% 93%;
-    --muted-foreground: 150 10% 45%;
+    --muted-foreground: 150 15% 33%;
 
     --accent: 46 65% 53%;
     --accent-foreground: 150 20% 12%;
@@ -31,9 +31,9 @@
     --destructive: 0 65% 50%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 40 20% 90%;
-    --input: 40 20% 90%;
-    --ring: 154 65% 18%;
+    --border: 42 17% 83%;
+    --input: 42 17% 83%;
+    --ring: 153 40% 27%;
 
     --radius: 0.75rem;
 
@@ -79,7 +79,7 @@
     --secondary-foreground: 40 25% 88%;
 
     --muted: 220 10% 14%;
-    --muted-foreground: 40 15% 55%;
+    --muted-foreground: 40 15% 73%;
 
     --accent: 43 60% 50%;
     --accent-foreground: 220 15% 6%;
@@ -204,3 +204,8 @@
     max-width: 480px;
   }
 }
+
+/* Readable interface size; separate from the Quran font setting. */
+html[data-ui-size="large"] { font-size: 18px; }
+:where(button, a, input, select, textarea):focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

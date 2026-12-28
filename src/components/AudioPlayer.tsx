@@ -5,7 +5,7 @@ import { Play, Pause, SkipForward, SkipBack, Repeat, X, ChevronUp, ChevronDown }
 import { useState } from 'react';
 
 const AudioPlayer = () => {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const audio = useAudio();
   const [expanded, setExpanded] = useState(false);
 
@@ -50,6 +50,7 @@ const AudioPlayer = () => {
           </button>
         </div>
 
+        {audio.playbackError && <p role="alert" className="px-3 pb-2 text-xs text-muted-foreground">{lang === 'ar' ? 'تعذّر تشغيل التلاوة. تحقق من التنزيل أو الاتصال، ثم اضغط تشغيل.' : 'Playback unavailable. Check download or connection, then press play.'}</p>}
         {/* Expanded controls */}
         {expanded && (
           <div className="px-4 pb-4 space-y-3 border-t border-border pt-3 animate-fade-in">
