@@ -46,7 +46,7 @@ const BottomNav = () => {
         </div>
         <div className="text-center py-1 px-4">
           <p className="text-[8px] text-muted-foreground/60 leading-tight">
-            تنفيذ وتصميم <span className="font-semibold text-primary/50">insta-tech lab</span> : Eng Abdelsalam Usama : <span dir="ltr">01227080430</span>
+            تنفيذ وتصميم <span className="font-semibold text-primary/50">insta-tech lab</span> : Eng Abdelsalam Usama : <span dir="ltr">01032320096</span>
           </p>
         </div>
       </div>
