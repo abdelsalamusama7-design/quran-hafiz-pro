@@ -21,4 +21,6 @@ if (isPreviewHost || isInIframe) {
   });
 }
 
+// Remove only the obsolete authenticated-response cache; leave Quran/audio and local data intact.
+if ("caches" in window) void window.caches.delete("supabase-cache").catch(() => {});
 createRoot(document.getElementById("root")!).render(<App />);
